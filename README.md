@@ -4,6 +4,27 @@
 
 Node.js + Express 实现简易测试api
 
+## 启动
+
+### 先起 Node
+
+Node 在仓库根目录执行：
+
+```powershell
+npm start
+```
+
+### 再起 Nginx
+
+#### Windows
+把 `nginx.exe` 放进 `deploy/nginx` 后双击
+
+#### Linux、macOS
+在仓库根目录执行 
+```powershell
+sudo nginx -p deploy/nginx
+```
+
 ## 简易图床
 
 - 公开页：`/image`（或 `/image.html`）
