@@ -4,6 +4,7 @@
 /data/
 /public/files/
 /public/images/
+/public/markdowns/
 /public/app-assets/
 /deploy/nginx/logs/*.log
 /deploy/nginx/logs/*.pid

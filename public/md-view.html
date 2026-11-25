@@ -1,0 +1,2188 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Markdown 预览</title>
+    <link id="ghCssLight" rel="stylesheet"
+          href="https://cdn.jsdelivr.net/npm/github-markdown-css@5.8.1/github-markdown-light.min.css">
+    <link id="ghCssDark" rel="stylesheet"
+          href="https://cdn.jsdelivr.net/npm/github-markdown-css@5.8.1/github-markdown-dark.min.css" disabled>
+    <link id="hljsGithubLight" rel="stylesheet"
+          href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github.min.css">
+    <link id="hljsGithubDark" rel="stylesheet"
+          href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css" disabled>
+    <link id="hljsAtomLight" rel="stylesheet"
+          href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/atom-one-light.min.css" disabled>
+    <link id="hljsAtomDark" rel="stylesheet"
+          href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/atom-one-dark.min.css" disabled>
+    <link id="hljsVsLight" rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/vs.min.css"
+          disabled>
+    <link id="hljsVsDark" rel="stylesheet"
+          href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/vs2015.min.css" disabled>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css">
+    <script>
+        window.MdChrome = (function () {
+            var THEME_KEY = 'md_view_color_mode';
+            var STYLE_KEY = 'md_view_style';
+            var STYLES = ['github', 'notion', 'typora', 'vuepress', 'medium'];
+
+            function storageGet(key) {
+                try {
+                    return localStorage.getItem(key);
+                } catch (err) {
+                    return null;
+                }
+            }
+
+            function storageSet(key, value) {
+                try {
+                    localStorage.setItem(key, value);
+                } catch (err) { /* ignore */
+                }
+            }
+
+            function readStyle() {
+                var saved = storageGet(STYLE_KEY);
+                return STYLES.indexOf(saved) >= 0 ? saved : 'github';
+            }
+
+            function readMode() {
+                var saved = storageGet(THEME_KEY);
+                if (saved === 'light' || saved === 'dark' || saved === 'system') return saved;
+                return 'system';
+            }
+
+            function resolve(mode) {
+                if (mode === 'dark' || mode === 'light') return mode;
+                try {
+                    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) return 'dark';
+                } catch (err) { /* ignore */
+                }
+                return 'light';
+            }
+
+            function plan(style, theme) {
+                var hl = 'github';
+                var hlDark = theme === 'dark';
+                if (style === 'notion') hl = 'atom';
+                else if (style === 'typora') hl = 'vs';
+                else if (style === 'vuepress') {
+                    hl = 'atom';
+                    hlDark = true;
+                }
+                return {gh: style === 'github', ghDark: theme === 'dark', hl: hl, hlDark: hlDark};
+            }
+
+            function useSheet(id, on) {
+                var el = document.getElementById(id);
+                if (el) el.disabled = !on;
+            }
+
+            function applySheets(style, theme) {
+                var m = plan(style, theme);
+                useSheet('ghCssLight', m.gh && !m.ghDark);
+                useSheet('ghCssDark', m.gh && m.ghDark);
+                useSheet('hljsGithubLight', m.hl === 'github' && !m.hlDark);
+                useSheet('hljsGithubDark', m.hl === 'github' && m.hlDark);
+                useSheet('hljsAtomLight', m.hl === 'atom' && !m.hlDark);
+                useSheet('hljsAtomDark', m.hl === 'atom' && m.hlDark);
+                useSheet('hljsVsLight', m.hl === 'vs' && !m.hlDark);
+                useSheet('hljsVsDark', m.hl === 'vs' && m.hlDark);
+            }
+
+            function applyAttrs(style, mode) {
+                var theme = resolve(mode);
+                var root = document.documentElement;
+                root.setAttribute('data-style', style);
+                root.setAttribute('data-theme', theme);
+                root.setAttribute('data-theme-mode', mode);
+                applySheets(style, theme);
+                return theme;
+            }
+
+            function save(style, mode) {
+                storageSet(STYLE_KEY, style);
+                storageSet(THEME_KEY, mode);
+            }
+
+            applyAttrs(readStyle(), readMode());
+
+            return {
+                THEME_KEY: THEME_KEY,
+                STYLE_KEY: STYLE_KEY,
+                readStyle: readStyle,
+                readMode: readMode,
+                resolve: resolve,
+                applyAttrs: applyAttrs,
+                save: save
+            };
+        })();
+    </script>
+    <style>
+        :root,
+        html[data-style="github"] {
+            --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+            --bg-canvas: #ffffff;
+            --bg-surface: #ffffff;
+            --bg-header: #ffffff;
+            --header-bg: #f6f8fa;
+            --bg-subtle: #f6f8fa;
+            --border-default: #d0d7de;
+            --border-muted: #d0d7de;
+            --frame-border: #d0d7de;
+            --header-border: #d0d7de;
+            --fg-default: #1f2328;
+            --fg-muted: #59636e;
+            --accent-fg: #0969da;
+            --accent-subtle: rgba(9, 105, 218, 0.08);
+            --btn-bg: #f6f8fa;
+            --btn-hover: #eff2f5;
+            --btn-border: rgba(31, 35, 40, 0.15);
+            --alert-note: #0969da;
+            --alert-tip: #1a7f37;
+            --alert-important: #8250df;
+            --alert-warning: #9a6700;
+            --alert-caution: #cf222e;
+            --shadow-card: none;
+            --shadow-pop: 0 8px 24px rgba(31, 35, 40, 0.12);
+            --frame-radius: 6px;
+            --doc-max: 980px;
+            --md-font: var(--font-ui);
+            --md-size: 16px;
+            --md-leading: 1.5;
+            --h-weight: 600;
+            --h1-size: 2em;
+            --h2-size: 1.5em;
+            --h3-size: 1.25em;
+            --h4-size: 1em;
+            --md-link: #0969da;
+            --md-link-decoration: none;
+            --code-bg: #f6f8fa;
+            --code-fg: #1f2328;
+            --code-border: #d0d7de;
+            --code-radius: 6px;
+            --inline-code-bg: rgba(175, 184, 193, 0.2);
+            --inline-code-fg: #1f2328;
+            --table-border: #d0d7de;
+            --table-head-bg: transparent;
+            --quote-border: #d0d7de;
+            --quote-fg: #59636e;
+        }
+
+        html[data-theme="dark"] {
+            --shadow-pop: 0 12px 28px rgba(0, 0, 0, 0.45);
+        }
+
+        html[data-theme="dark"][data-style="github"] {
+            --bg-canvas: #0d1117;
+            --bg-surface: #0d1117;
+            --bg-header: #0d1117;
+            --header-bg: #161b22;
+            --bg-subtle: #161b22;
+            --border-default: #3d444d;
+            --border-muted: #3d444d;
+            --frame-border: #3d444d;
+            --header-border: #3d444d;
+            --fg-default: #e6edf3;
+            --fg-muted: #9198a1;
+            --accent-fg: #4493f8;
+            --accent-subtle: rgba(68, 147, 248, 0.15);
+            --btn-bg: #21262d;
+            --btn-hover: #30363d;
+            --btn-border: rgba(240, 246, 252, 0.12);
+            --alert-note: #2f81f7;
+            --alert-tip: #3fb950;
+            --alert-important: #a371f7;
+            --alert-warning: #d29922;
+            --alert-caution: #f85149;
+            --code-bg: #161b22;
+            --code-fg: #e6edf3;
+            --code-border: #3d444d;
+            --inline-code-bg: rgba(110, 118, 129, 0.4);
+            --inline-code-fg: #e6edf3;
+            --table-border: #3d444d;
+            --quote-border: #3d444d;
+            --quote-fg: #9198a1;
+            --md-link: #4493f8;
+        }
+
+        html[data-style="notion"] {
+            --bg-canvas: #ffffff;
+            --bg-surface: #ffffff;
+            --bg-header: #ffffff;
+            --header-bg: #ffffff;
+            --bg-subtle: #f7f6f3;
+            --border-default: #e9e9e7;
+            --border-muted: #e9e9e7;
+            --frame-border: #e9e9e7;
+            --header-border: #e9e9e7;
+            --fg-default: #37352f;
+            --fg-muted: #787774;
+            --accent-fg: #2383e2;
+            --accent-subtle: rgba(35, 131, 226, 0.12);
+            --btn-bg: #ffffff;
+            --btn-hover: #f7f6f3;
+            --btn-border: #e9e9e7;
+            --alert-note: #2383e2;
+            --alert-tip: #0f7b6c;
+            --alert-important: #6940a5;
+            --alert-warning: #d9730d;
+            --alert-caution: #e03e3e;
+            --frame-radius: 4px;
+            --doc-max: 900px;
+            --md-font: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+            --md-size: 16px;
+            --md-leading: 1.65;
+            --h-weight: 700;
+            --h1-size: 1.875em;
+            --h2-size: 1.5em;
+            --h3-size: 1.25em;
+            --h4-size: 1.1em;
+            --md-link: #37352f;
+            --md-link-decoration: underline;
+            --code-bg: #f7f6f3;
+            --code-fg: #37352f;
+            --code-border: transparent;
+            --code-radius: 4px;
+            --inline-code-bg: rgba(135, 131, 120, 0.15);
+            --inline-code-fg: #eb5757;
+            --table-border: #e9e9e7;
+            --table-head-bg: #f7f6f3;
+            --quote-border: #37352f;
+            --quote-fg: #37352f;
+        }
+
+        html[data-theme="dark"][data-style="notion"] {
+            --bg-canvas: #191919;
+            --bg-surface: #191919;
+            --bg-header: #191919;
+            --header-bg: #191919;
+            --bg-subtle: #2f2f2f;
+            --border-default: #373737;
+            --border-muted: #373737;
+            --frame-border: #373737;
+            --header-border: #373737;
+            --fg-default: #e6e6e4;
+            --fg-muted: #9b9a97;
+            --accent-fg: #529cca;
+            --accent-subtle: rgba(82, 156, 202, 0.16);
+            --btn-bg: #252525;
+            --btn-hover: #2f2f2f;
+            --btn-border: #373737;
+            --alert-note: #529cca;
+            --alert-tip: #4dab9a;
+            --alert-important: #9a6dd7;
+            --alert-warning: #ffa344;
+            --alert-caution: #ff7369;
+            --code-bg: #2f2f2f;
+            --code-fg: #e6e6e4;
+            --inline-code-bg: rgba(255, 255, 255, 0.1);
+            --inline-code-fg: #ff7369;
+            --table-border: #373737;
+            --table-head-bg: #252525;
+            --quote-border: #e6e6e4;
+            --quote-fg: #e6e6e4;
+            --md-link: #e6e6e4;
+        }
+
+        html[data-style="typora"] {
+            --bg-canvas: #ffffff;
+            --bg-surface: #ffffff;
+            --bg-header: #ffffff;
+            --header-bg: #fafafa;
+            --bg-subtle: #f8f8f8;
+            --border-default: #e7e7e7;
+            --border-muted: #e7e7e7;
+            --frame-border: #e7e7e7;
+            --header-border: #e7e7e7;
+            --fg-default: #333333;
+            --fg-muted: #6a737d;
+            --accent-fg: #4183c4;
+            --accent-subtle: rgba(65, 131, 196, 0.12);
+            --btn-bg: #fafafa;
+            --btn-hover: #f0f0f0;
+            --btn-border: #e7e7e7;
+            --alert-note: #4183c4;
+            --alert-tip: #1a7f37;
+            --alert-important: #6f42c1;
+            --alert-warning: #b08800;
+            --alert-caution: #d73a49;
+            --frame-radius: 3px;
+            --doc-max: 860px;
+            --md-font: "Segoe UI", "Helvetica Neue", Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+            --md-size: 16px;
+            --md-leading: 1.7;
+            --h-weight: 600;
+            --h1-size: 2em;
+            --h2-size: 1.6em;
+            --h3-size: 1.3em;
+            --h4-size: 1.1em;
+            --md-link: #4183c4;
+            --md-link-decoration: none;
+            --code-bg: #f8f8f8;
+            --code-fg: #333333;
+            --code-border: #e7e7e7;
+            --code-radius: 3px;
+            --inline-code-bg: #f3f4f4;
+            --inline-code-fg: #333333;
+            --table-border: #ddd;
+            --table-head-bg: #f8f8f8;
+            --quote-border: #dfe2e5;
+            --quote-fg: #6a737d;
+        }
+
+        html[data-theme="dark"][data-style="typora"] {
+            --bg-canvas: #363b40;
+            --bg-surface: #363b40;
+            --bg-header: #363b40;
+            --header-bg: #3a4046;
+            --bg-subtle: #2f3438;
+            --border-default: #4b5258;
+            --border-muted: #4b5258;
+            --frame-border: #4b5258;
+            --header-border: #4b5258;
+            --fg-default: #e6e8eb;
+            --fg-muted: #a7adb4;
+            --accent-fg: #7eb6ff;
+            --accent-subtle: rgba(126, 182, 255, 0.16);
+            --btn-bg: #3a4046;
+            --btn-hover: #454c52;
+            --btn-border: #4b5258;
+            --alert-note: #7eb6ff;
+            --alert-tip: #7dcea0;
+            --alert-important: #c4a1ff;
+            --alert-warning: #e6c07b;
+            --alert-caution: #e06c75;
+            --code-bg: #2b3034;
+            --code-fg: #e6e8eb;
+            --code-border: #4b5258;
+            --inline-code-bg: #2b3034;
+            --inline-code-fg: #e6e8eb;
+            --table-border: #4b5258;
+            --table-head-bg: #3a4046;
+            --quote-border: #6a737d;
+            --quote-fg: #c5ccd3;
+            --md-link: #7eb6ff;
+        }
+
+        html[data-style="vuepress"] {
+            --bg-canvas: #ffffff;
+            --bg-surface: #ffffff;
+            --bg-header: #ffffff;
+            --header-bg: #ffffff;
+            --bg-subtle: #f3f5f7;
+            --border-default: #eaecef;
+            --border-muted: #eaecef;
+            --frame-border: #eaecef;
+            --header-border: #eaecef;
+            --fg-default: #2c3e50;
+            --fg-muted: #4e6e8e;
+            --accent-fg: #3eaf7c;
+            --accent-subtle: rgba(62, 175, 124, 0.12);
+            --btn-bg: #ffffff;
+            --btn-hover: #f6f6f6;
+            --btn-border: #eaecef;
+            --alert-note: #476582;
+            --alert-tip: #42b983;
+            --alert-important: #3eaf7c;
+            --alert-warning: #e7c000;
+            --alert-caution: #cc0000;
+            --frame-radius: 6px;
+            --doc-max: 820px;
+            --md-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+            --md-size: 16px;
+            --md-leading: 1.7;
+            --h-weight: 600;
+            --h1-size: 2.2rem;
+            --h2-size: 1.65rem;
+            --h3-size: 1.35rem;
+            --h4-size: 1.15rem;
+            --md-link: #3eaf7c;
+            --md-link-decoration: none;
+            --code-bg: #282c34;
+            --code-fg: #abb2bf;
+            --code-border: transparent;
+            --code-radius: 6px;
+            --inline-code-bg: rgba(27, 31, 35, 0.05);
+            --inline-code-fg: #476582;
+            --table-border: #dfe2e5;
+            --table-head-bg: #f6f8fa;
+            --quote-border: #dfe2e5;
+            --quote-fg: #6a8bad;
+        }
+
+        html[data-theme="dark"][data-style="vuepress"] {
+            --bg-canvas: #22272e;
+            --bg-surface: #22272e;
+            --bg-header: #22272e;
+            --header-bg: #2d333b;
+            --bg-subtle: #2d333b;
+            --border-default: #373e47;
+            --border-muted: #373e47;
+            --frame-border: #373e47;
+            --header-border: #373e47;
+            --fg-default: #adbac7;
+            --fg-muted: #768390;
+            --accent-fg: #3dd68c;
+            --accent-subtle: rgba(61, 214, 140, 0.14);
+            --btn-bg: #2d333b;
+            --btn-hover: #373e47;
+            --btn-border: #444c56;
+            --alert-note: #79b8ff;
+            --alert-tip: #3dd68c;
+            --alert-important: #3dd68c;
+            --alert-warning: #e7c000;
+            --alert-caution: #f47067;
+            --code-bg: #282c34;
+            --code-fg: #abb2bf;
+            --code-border: #3e4451;
+            --inline-code-bg: rgba(255, 255, 255, 0.08);
+            --inline-code-fg: #adbac7;
+            --table-border: #373e47;
+            --table-head-bg: #2d333b;
+            --quote-border: #444c56;
+            --quote-fg: #8b949e;
+            --md-link: #3dd68c;
+        }
+
+        html[data-style="medium"] {
+            --bg-canvas: #ffffff;
+            --bg-surface: #ffffff;
+            --bg-header: #ffffff;
+            --header-bg: #ffffff;
+            --bg-subtle: #f7f7f7;
+            --border-default: #e6e6e6;
+            --border-muted: #e6e6e6;
+            --frame-border: transparent;
+            --header-border: #e6e6e6;
+            --fg-default: #242424;
+            --fg-muted: #6b6b6b;
+            --accent-fg: #1a8917;
+            --accent-subtle: rgba(26, 137, 23, 0.1);
+            --btn-bg: #ffffff;
+            --btn-hover: #f2f2f2;
+            --btn-border: #e6e6e6;
+            --alert-note: #242424;
+            --alert-tip: #1a8917;
+            --alert-important: #242424;
+            --alert-warning: #9a6700;
+            --alert-caution: #c41e3a;
+            --frame-radius: 0;
+            --doc-max: 720px;
+            --md-font: Charter, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong", PMingLiU, SimSun, serif;
+            --md-size: 20px;
+            --md-leading: 1.72;
+            --h-weight: 700;
+            --h1-size: 2.1em;
+            --h2-size: 1.45em;
+            --h3-size: 1.2em;
+            --h4-size: 1.05em;
+            --md-link: #242424;
+            --md-link-decoration: underline;
+            --code-bg: #f7f7f7;
+            --code-fg: #242424;
+            --code-border: transparent;
+            --code-radius: 4px;
+            --inline-code-bg: rgba(0, 0, 0, 0.05);
+            --inline-code-fg: #242424;
+            --table-border: #e6e6e6;
+            --table-head-bg: transparent;
+            --quote-border: #242424;
+            --quote-fg: #242424;
+        }
+
+        html[data-theme="dark"][data-style="medium"] {
+            --bg-canvas: #191919;
+            --bg-surface: #191919;
+            --bg-header: #191919;
+            --header-bg: #191919;
+            --bg-subtle: #242424;
+            --border-default: #2f2f2f;
+            --border-muted: #2f2f2f;
+            --frame-border: transparent;
+            --header-border: #2f2f2f;
+            --fg-default: #e6e6e6;
+            --fg-muted: #a8a8a8;
+            --accent-fg: #7dce7a;
+            --accent-subtle: rgba(125, 206, 122, 0.14);
+            --btn-bg: #242424;
+            --btn-hover: #2c2c2c;
+            --btn-border: #3a3a3a;
+            --alert-note: #e6e6e6;
+            --alert-tip: #7dce7a;
+            --alert-important: #d2a8ff;
+            --alert-warning: #e6c07b;
+            --alert-caution: #ff8b80;
+            --code-bg: #242424;
+            --code-fg: #e6e6e6;
+            --inline-code-bg: rgba(255, 255, 255, 0.08);
+            --inline-code-fg: #e6e6e6;
+            --table-border: #2f2f2f;
+            --quote-border: #e6e6e6;
+            --quote-fg: #e6e6e6;
+            --md-link: #e6e6e6;
+        }
+
+        html[data-theme="light"] {
+            color-scheme: light;
+        }
+
+        html[data-theme="dark"] {
+            color-scheme: dark;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: var(--bg-canvas);
+            color: var(--fg-default);
+            font-family: var(--font-ui);
+            padding-bottom: 56px;
+        }
+
+        .topbar {
+            position: sticky;
+            top: 0;
+            z-index: 40;
+            background: var(--bg-header);
+            border-bottom: 1px solid var(--border-default);
+        }
+
+        .topbar-inner {
+            max-width: 1320px;
+            margin: 0 auto;
+            padding: 10px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .topbar-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+            flex: 1;
+        }
+
+        .brand-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 10px;
+            border-radius: 6px;
+            text-decoration: none;
+            color: var(--fg-default);
+            font-size: 13px;
+            font-weight: 600;
+            background: var(--btn-bg);
+            border: 1px solid var(--btn-border);
+            white-space: nowrap;
+            flex-shrink: 0;
+            transition: background 0.15s ease;
+        }
+
+        .brand-link:hover {
+            background: var(--btn-hover);
+        }
+
+        .doc-crumb {
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .doc-title-bar {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--fg-default);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .doc-meta-bar {
+            font-size: 12px;
+            color: var(--fg-muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .topbar-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+            flex-wrap: wrap;
+        }
+
+        .gh-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 5px 11px;
+            font-size: 12.5px;
+            font-weight: 500;
+            line-height: 18px;
+            color: var(--fg-default);
+            background: var(--btn-bg);
+            border: 1px solid var(--btn-border);
+            border-radius: 6px;
+            cursor: pointer;
+            text-decoration: none;
+            white-space: nowrap;
+            transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+        }
+
+        .gh-btn:hover {
+            background: var(--btn-hover);
+        }
+
+        .gh-btn.active {
+            background: var(--accent-subtle);
+            border-color: var(--accent-fg);
+            color: var(--accent-fg);
+        }
+
+        .gh-btn svg {
+            flex-shrink: 0;
+        }
+
+        .workspace {
+            max-width: 1320px;
+            margin: 24px auto 0;
+            padding: 0 20px;
+            display: flex;
+            align-items: flex-start;
+            justify-content: center;
+            gap: 24px;
+        }
+
+        .doc-column {
+            width: 100%;
+            max-width: var(--doc-max, 980px);
+            min-width: 0;
+            flex: 1 1 auto;
+        }
+
+        .doc-box {
+            background: var(--bg-surface);
+            border: 1px solid var(--frame-border, var(--border-default));
+            border-radius: var(--frame-radius, 6px);
+            box-shadow: var(--shadow-card);
+            overflow: hidden;
+        }
+
+        .doc-box-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 10px 18px;
+            background: var(--header-bg, var(--bg-subtle));
+            border-bottom: 1px solid var(--header-border, var(--border-default));
+            font-size: 13px;
+            color: var(--fg-muted);
+        }
+
+        .doc-box-file {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 0;
+            color: var(--fg-default);
+            font-weight: 600;
+        }
+
+        .doc-box-file span {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .doc-box-stats {
+            font-size: 12px;
+            color: var(--fg-muted);
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .markdown-body {
+            padding: 32px 44px 44px;
+            background-color: var(--bg-surface) !important;
+            word-wrap: break-word;
+        }
+
+        .markdown-body > :first-child {
+            margin-top: 0 !important;
+        }
+
+        /* Heading anchors */
+        .markdown-body .md-heading {
+            position: relative;
+            scroll-margin-top: 76px;
+        }
+
+        .markdown-body .md-heading-anchor {
+            position: absolute;
+            left: -24px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 22px;
+            height: 22px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--fg-muted);
+            opacity: 0;
+            text-decoration: none;
+            transition: opacity 0.15s ease, color 0.15s ease;
+        }
+
+        .markdown-body .md-heading:hover .md-heading-anchor,
+        .markdown-body .md-heading-anchor:focus {
+            opacity: 1;
+            color: var(--accent-fg);
+        }
+
+        .markdown-body .md-heading-anchor svg {
+            fill: currentColor;
+        }
+
+        /* GitHub Alerts / Callouts */
+        .markdown-body .markdown-alert {
+            padding: 0.5rem 1rem;
+            margin-bottom: 16px;
+            color: inherit;
+            border-left: 0.25em solid var(--border-default);
+        }
+
+        .markdown-body .markdown-alert > :first-child {
+            margin-top: 0;
+        }
+
+        .markdown-body .markdown-alert > :last-child {
+            margin-bottom: 0;
+        }
+
+        .markdown-body .markdown-alert-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 600;
+            line-height: 1.25;
+            margin-bottom: 6px;
+        }
+
+        .markdown-body .markdown-alert-title .octicon {
+            fill: currentColor;
+            flex-shrink: 0;
+        }
+
+        .markdown-body .markdown-alert-note {
+            border-left-color: var(--alert-note);
+        }
+
+        .markdown-body .markdown-alert-note .markdown-alert-title {
+            color: var(--alert-note);
+        }
+
+        .markdown-body .markdown-alert-tip {
+            border-left-color: var(--alert-tip);
+        }
+
+        .markdown-body .markdown-alert-tip .markdown-alert-title {
+            color: var(--alert-tip);
+        }
+
+        .markdown-body .markdown-alert-important {
+            border-left-color: var(--alert-important);
+        }
+
+        .markdown-body .markdown-alert-important .markdown-alert-title {
+            color: var(--alert-important);
+        }
+
+        .markdown-body .markdown-alert-warning {
+            border-left-color: var(--alert-warning);
+        }
+
+        .markdown-body .markdown-alert-warning .markdown-alert-title {
+            color: var(--alert-warning);
+        }
+
+        .markdown-body .markdown-alert-caution {
+            border-left-color: var(--alert-caution);
+        }
+
+        .markdown-body .markdown-alert-caution .markdown-alert-title {
+            color: var(--alert-caution);
+        }
+
+        /* Code block wrapper + language & copy button */
+        .markdown-body .md-code-wrap {
+            position: relative;
+            margin-bottom: 16px;
+        }
+
+        .markdown-body .md-code-wrap pre {
+            margin-bottom: 0;
+            padding-top: 16px;
+            padding-right: 44px;
+        }
+
+        .markdown-body .md-code-wrap pre code.hljs {
+            background: transparent;
+            padding: 0;
+        }
+
+        .md-code-tools {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            z-index: 2;
+        }
+
+        .md-code-lang {
+            font-size: 11px;
+            line-height: 1;
+            padding: 4px 7px;
+            border-radius: 5px;
+            color: var(--fg-muted);
+            background: var(--bg-surface);
+            border: 1px solid var(--border-muted);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            user-select: none;
+            opacity: 0.85;
+        }
+
+        .md-code-copy {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 28px;
+            height: 28px;
+            border-radius: 6px;
+            border: 1px solid var(--border-default);
+            background: var(--bg-surface);
+            color: var(--fg-muted);
+            cursor: pointer;
+            opacity: 0;
+            transition: opacity 0.15s ease, color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+        }
+
+        .md-code-wrap:hover .md-code-copy,
+        .md-code-copy:focus-visible,
+        .md-code-copy.copied {
+            opacity: 1;
+        }
+
+        .md-code-copy:hover {
+            color: var(--fg-default);
+            background: var(--btn-hover);
+        }
+
+        .md-code-copy.copied {
+            color: var(--alert-tip);
+            border-color: var(--alert-tip);
+        }
+
+        /* Tables */
+        .md-table-scroll {
+            width: 100%;
+            overflow-x: auto;
+            margin-bottom: 16px;
+        }
+
+        .md-table-scroll table {
+            margin-bottom: 0;
+        }
+
+        .md-frontmatter {
+            margin-bottom: 20px;
+        }
+
+        .md-frontmatter table {
+            font-size: 13px;
+        }
+
+        /* Task lists */
+        .markdown-body ul.contains-task-list,
+        .markdown-body ol.contains-task-list {
+            padding-left: 0;
+            list-style: none;
+        }
+
+        .markdown-body li.task-list-item {
+            list-style-type: none;
+            padding-left: 0.25em;
+        }
+
+        .markdown-body li.task-list-item > input[type="checkbox"] {
+            margin: 0 0.5em 0.15em 0;
+            vertical-align: middle;
+            accent-color: var(--accent-fg);
+        }
+
+        /* Footnotes */
+        .markdown-body .footnotes {
+            margin-top: 32px;
+            font-size: 13px;
+            color: var(--fg-muted);
+        }
+
+        .markdown-body .footnotes hr {
+            margin-bottom: 16px;
+        }
+
+        .markdown-body .footnote-ref,
+        .markdown-body .footnote-backref {
+            text-decoration: none;
+            margin-left: 2px;
+        }
+
+        /* Math & Mermaid */
+        .md-math-block {
+            overflow-x: auto;
+            overflow-y: hidden;
+            padding: 8px 0;
+            margin-bottom: 16px;
+            text-align: center;
+        }
+
+        .md-mermaid {
+            margin: 16px 0;
+            padding: 16px;
+            border: 1px solid var(--border-muted);
+            border-radius: 6px;
+            background: var(--bg-subtle);
+            overflow-x: auto;
+            text-align: center;
+        }
+
+        .md-mermaid svg {
+            max-width: 100%;
+            height: auto;
+        }
+
+        .md-mermaid-loading {
+            font-size: 13px;
+            color: var(--fg-muted);
+            padding: 12px 0;
+        }
+
+        .markdown-body img {
+            cursor: zoom-in;
+            border-radius: 6px;
+        }
+
+        /* Raw source mode */
+        .raw-view {
+            display: none;
+            margin: 0;
+            padding: 24px 28px;
+            overflow-x: auto;
+            font-size: 13.5px;
+            line-height: 1.65;
+            font-family: ui-monospace, SFMono-Regular, SF Mono, Menlo, Consolas, monospace;
+            background: transparent;
+            color: var(--fg-default);
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+
+        .raw-view.visible {
+            display: block;
+        }
+
+        .markdown-body.hidden {
+            display: none;
+        }
+
+        /* TOC Sidebar */
+        .toc-sidebar {
+            width: 260px;
+            flex-shrink: 0;
+            position: sticky;
+            top: 74px;
+            max-height: calc(100vh - 100px);
+            overflow-y: auto;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-default);
+            border-radius: var(--frame-radius, 6px);
+            padding: 14px 12px;
+            box-shadow: none;
+        }
+
+        .toc-sidebar[hidden] {
+            display: none !important;
+        }
+
+        .toc-title {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--fg-muted);
+            padding: 0 8px 10px;
+            border-bottom: 1px solid var(--border-muted);
+            margin-bottom: 8px;
+        }
+
+        .toc-close {
+            display: none;
+            border: 0;
+            background: transparent;
+            color: var(--fg-muted);
+            cursor: pointer;
+            font-size: 16px;
+            line-height: 1;
+            padding: 2px 6px;
+        }
+
+        .toc-list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        .toc-list a {
+            display: block;
+            padding: 5px 8px;
+            border-radius: 6px;
+            font-size: 13px;
+            line-height: 1.4;
+            color: var(--fg-muted);
+            text-decoration: none;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            border-left: 2px solid transparent;
+            transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+        }
+
+        .toc-list a:hover {
+            background: var(--bg-subtle);
+            color: var(--fg-default);
+        }
+
+        .toc-list a.active {
+            color: var(--accent-fg);
+            background: var(--accent-subtle);
+            border-left-color: var(--accent-fg);
+            font-weight: 600;
+        }
+
+        .toc-list .toc-l2 a {
+            padding-left: 14px;
+        }
+
+        .toc-list .toc-l3 a {
+            padding-left: 24px;
+            font-size: 12.5px;
+        }
+
+        .toc-list .toc-l4 a {
+            padding-left: 34px;
+            font-size: 12px;
+        }
+
+        .toc-list .toc-l5 a,
+        .toc-list .toc-l6 a {
+            padding-left: 42px;
+            font-size: 12px;
+        }
+
+        .toc-empty {
+            font-size: 12.5px;
+            color: var(--fg-muted);
+            padding: 8px;
+        }
+
+        .toc-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.4);
+            z-index: 55;
+        }
+
+        .toc-backdrop.open {
+            display: block;
+        }
+
+        /* State Box (Loading / Error) */
+        .state-box {
+            padding: 64px 24px;
+            text-align: center;
+            color: var(--fg-muted);
+        }
+
+        .state-box h2 {
+            margin: 0 0 8px;
+            font-size: 18px;
+            color: var(--fg-default);
+        }
+
+        .state-box p {
+            margin: 0 0 18px;
+            font-size: 14px;
+        }
+
+        /* Image Lightbox */
+        .lightbox {
+            position: fixed;
+            inset: 0;
+            z-index: 80;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            background: rgba(0, 0, 0, 0.8);
+            cursor: zoom-out;
+        }
+
+        .lightbox.open {
+            display: flex;
+        }
+
+        .lightbox img {
+            max-width: 94vw;
+            max-height: 92vh;
+            border-radius: 8px;
+            box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+        }
+
+        /* Floating back to top */
+        .back-top {
+            position: fixed;
+            right: 22px;
+            bottom: 44px;
+            z-index: 35;
+            width: 38px;
+            height: 38px;
+            border-radius: 999px;
+            border: 1px solid var(--border-default);
+            background: var(--bg-surface);
+            color: var(--fg-default);
+            box-shadow: var(--shadow-pop);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+
+        .back-top.visible {
+            display: inline-flex;
+        }
+
+        .menu {
+            position: relative;
+            flex-shrink: 0;
+        }
+
+        .menu-pop {
+            position: absolute;
+            top: calc(100% + 6px);
+            right: 0;
+            z-index: 50;
+            min-width: 196px;
+            padding: 6px;
+            background: var(--bg-surface);
+            color: var(--fg-default);
+            border: 1px solid var(--border-default);
+            border-radius: 8px;
+            box-shadow: var(--shadow-pop);
+        }
+
+        .menu-pop[hidden] {
+            display: none !important;
+        }
+
+        .menu-item {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 1px;
+            width: 100%;
+            padding: 7px 10px 7px 28px;
+            border: 0;
+            border-radius: 6px;
+            background: transparent;
+            color: var(--fg-default);
+            font: inherit;
+            text-align: left;
+            cursor: pointer;
+        }
+
+        .menu-item-single {
+            padding-top: 6px;
+            padding-bottom: 6px;
+        }
+
+        .menu-item:hover,
+        .menu-item:focus-visible {
+            background: var(--bg-subtle);
+            outline: none;
+        }
+
+        .menu-item[aria-checked="true"] {
+            background: var(--accent-subtle);
+        }
+
+        .menu-item[aria-checked="true"]::before {
+            content: "";
+            position: absolute;
+            left: 11px;
+            top: 12px;
+            width: 5px;
+            height: 8px;
+            border: solid var(--accent-fg);
+            border-width: 0 2px 2px 0;
+            transform: rotate(45deg);
+        }
+
+        .menu-item-name {
+            font-size: 13px;
+            font-weight: 600;
+            line-height: 1.3;
+        }
+
+        .menu-item[aria-checked="true"] .menu-item-name {
+            color: var(--accent-fg);
+        }
+
+        .menu-item-desc {
+            font-size: 12px;
+            font-weight: 400;
+            line-height: 1.3;
+            color: var(--fg-muted);
+        }
+
+        #themeIcon {
+            display: inline-flex;
+        }
+
+        .service-footer {
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 20;
+            padding: 8px 16px 12px;
+            text-align: center;
+            pointer-events: none;
+        }
+
+        .service-version {
+            margin: 0;
+            font-size: 12px;
+            line-height: 1.4;
+            color: var(--fg-muted);
+            pointer-events: auto;
+        }
+
+        .service-version:empty {
+            display: none;
+        }
+
+        /* GitHub：实线边框，表格不再叠半透明线 */
+        html[data-style="github"] .markdown-body {
+            --borderColor-default: var(--border-default);
+            --borderColor-muted: var(--border-default);
+            --borderColor-neutral-muted: var(--border-default);
+            --bgColor-default: var(--bg-surface);
+            --bgColor-muted: var(--bg-subtle);
+            --fgColor-default: var(--fg-default);
+            --fgColor-muted: var(--fg-muted);
+            --fgColor-accent: var(--accent-fg);
+        }
+
+        html[data-style="github"] .markdown-body h1,
+        html[data-style="github"] .markdown-body h2 {
+            border-bottom-color: var(--border-default);
+        }
+
+        html[data-style="github"] .markdown-body hr {
+            height: 0.25em;
+            background-color: var(--border-default);
+            border: 0;
+        }
+
+        html[data-style="github"] .markdown-body blockquote,
+        html[data-style="github"] .markdown-body .markdown-alert {
+            border-left-color: var(--border-default);
+        }
+
+        html[data-style="github"] .markdown-body .markdown-alert-note {
+            border-left-color: var(--alert-note);
+        }
+
+        html[data-style="github"] .markdown-body .markdown-alert-tip {
+            border-left-color: var(--alert-tip);
+        }
+
+        html[data-style="github"] .markdown-body .markdown-alert-important {
+            border-left-color: var(--alert-important);
+        }
+
+        html[data-style="github"] .markdown-body .markdown-alert-warning {
+            border-left-color: var(--alert-warning);
+        }
+
+        html[data-style="github"] .markdown-body .markdown-alert-caution {
+            border-left-color: var(--alert-caution);
+        }
+
+        html[data-style="github"] .markdown-body pre {
+            background-color: var(--code-bg);
+            border: 1px solid var(--code-border);
+            border-radius: 6px;
+        }
+
+        html[data-style="github"] .markdown-body .md-table-scroll table {
+            display: table;
+            width: max-content;
+            min-width: 100%;
+            border-collapse: collapse;
+            border-spacing: 0;
+        }
+
+        html[data-style="github"] .markdown-body table tr,
+        html[data-style="github"] .markdown-body table tr:nth-child(2n) {
+            background-color: transparent;
+            border-top: 0;
+        }
+
+        html[data-style="github"] .markdown-body table th,
+        html[data-style="github"] .markdown-body table td {
+            border: 1px solid var(--table-border);
+        }
+
+        /* 非 GitHub 风格自绘排版（此时不加载 github-markdown-css） */
+        html:not([data-style="github"]) .markdown-body {
+            font-family: var(--md-font);
+            font-size: var(--md-size);
+            line-height: var(--md-leading);
+            color: var(--fg-default);
+        }
+
+        html:not([data-style="github"]) .markdown-body h1,
+        html:not([data-style="github"]) .markdown-body h2,
+        html:not([data-style="github"]) .markdown-body h3,
+        html:not([data-style="github"]) .markdown-body h4,
+        html:not([data-style="github"]) .markdown-body h5,
+        html:not([data-style="github"]) .markdown-body h6 {
+            margin: 1.35em 0 0.6em;
+            font-weight: var(--h-weight);
+            line-height: 1.25;
+            color: var(--fg-default);
+        }
+
+        html:not([data-style="github"]) .markdown-body h1 {
+            font-size: var(--h1-size);
+        }
+
+        html:not([data-style="github"]) .markdown-body h2 {
+            font-size: var(--h2-size);
+        }
+
+        html:not([data-style="github"]) .markdown-body h3 {
+            font-size: var(--h3-size);
+        }
+
+        html:not([data-style="github"]) .markdown-body h4,
+        html:not([data-style="github"]) .markdown-body h5,
+        html:not([data-style="github"]) .markdown-body h6 {
+            font-size: var(--h4-size);
+        }
+
+        html:not([data-style="github"]) .markdown-body p,
+        html:not([data-style="github"]) .markdown-body ul,
+        html:not([data-style="github"]) .markdown-body ol,
+        html:not([data-style="github"]) .markdown-body pre,
+        html:not([data-style="github"]) .markdown-body blockquote,
+        html:not([data-style="github"]) .markdown-body .md-table-scroll {
+            margin: 0 0 16px;
+        }
+
+        html:not([data-style="github"]) .markdown-body a {
+            color: var(--md-link);
+            text-decoration: var(--md-link-decoration);
+        }
+
+        html:not([data-style="github"]) .markdown-body a:hover {
+            text-decoration: underline;
+        }
+
+        html:not([data-style="github"]) .markdown-body ul,
+        html:not([data-style="github"]) .markdown-body ol {
+            padding-left: 2em;
+        }
+
+        html:not([data-style="github"]) .markdown-body li + li {
+            margin-top: 0.25em;
+        }
+
+        html:not([data-style="github"]) .markdown-body hr {
+            height: 1px;
+            padding: 0;
+            margin: 1.6em 0;
+            border: 0;
+            background: var(--border-default);
+        }
+
+        html:not([data-style="github"]) .markdown-body blockquote {
+            padding: 0.1em 0 0.1em 1em;
+            color: var(--quote-fg);
+            border-left: 0.25em solid var(--quote-border);
+        }
+
+        html:not([data-style="github"]) .markdown-body img {
+            max-width: 100%;
+            height: auto;
+        }
+
+        html:not([data-style="github"]) .markdown-body code,
+        html:not([data-style="github"]) .markdown-body pre {
+            font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+        }
+
+        html:not([data-style="github"]) .markdown-body pre {
+            padding: 16px;
+            overflow: auto;
+            font-size: 0.875em;
+            line-height: 1.55;
+            background: var(--code-bg);
+            color: var(--code-fg);
+            border: 1px solid var(--code-border);
+            border-radius: var(--code-radius);
+        }
+
+        html:not([data-style="github"]) .markdown-body .md-code-wrap pre {
+            margin: 0;
+            padding: 16px 48px 16px 16px;
+        }
+
+        html:not([data-style="github"]) .markdown-body :not(pre) > code {
+            padding: 0.15em 0.4em;
+            border-radius: 4px;
+            background: var(--inline-code-bg);
+            color: var(--inline-code-fg);
+            font-size: 0.9em;
+        }
+
+        html:not([data-style="github"]) .markdown-body .md-table-scroll table {
+            display: table;
+            width: max-content;
+            min-width: 100%;
+            margin: 0;
+            border-collapse: collapse;
+            border-spacing: 0;
+            font-size: 0.95em;
+        }
+
+        html:not([data-style="github"]) .markdown-body th,
+        html:not([data-style="github"]) .markdown-body td {
+            border: 1px solid var(--table-border);
+            padding: 8px 13px;
+            text-align: left;
+        }
+
+        html:not([data-style="github"]) .markdown-body th {
+            font-weight: 600;
+            background: var(--table-head-bg);
+        }
+
+        html:not([data-style="github"]) .markdown-body kbd {
+            display: inline-block;
+            padding: 0.1em 0.4em;
+            font-size: 0.85em;
+            border: 1px solid var(--border-default);
+            border-radius: 4px;
+            background: var(--bg-subtle);
+        }
+
+        html[data-style="notion"] .markdown-body .markdown-alert {
+            border: none;
+            border-radius: 4px;
+            padding: 14px 16px;
+            background: var(--bg-subtle);
+        }
+
+        html[data-style="notion"] .markdown-body .markdown-alert-note {
+            background: rgba(35, 131, 226, 0.12);
+        }
+
+        html[data-style="notion"] .markdown-body .markdown-alert-tip {
+            background: rgba(15, 123, 108, 0.12);
+        }
+
+        html[data-style="notion"] .markdown-body .markdown-alert-important {
+            background: rgba(105, 64, 165, 0.12);
+        }
+
+        html[data-style="notion"] .markdown-body .markdown-alert-warning {
+            background: rgba(217, 115, 13, 0.16);
+        }
+
+        html[data-style="notion"] .markdown-body .markdown-alert-caution {
+            background: rgba(224, 62, 62, 0.12);
+        }
+
+        html[data-style="typora"] .markdown-body h1,
+        html[data-style="typora"] .markdown-body h2 {
+            padding-bottom: 0.3em;
+            border-bottom: 1px solid var(--border-default);
+        }
+
+        html[data-style="typora"] .markdown-body .markdown-alert {
+            padding: 10px 14px;
+            background: var(--bg-subtle);
+            border-radius: 0 4px 4px 0;
+        }
+
+        html[data-style="vuepress"] .markdown-body h2 {
+            padding-bottom: 0.3rem;
+            border-bottom: 1px solid var(--border-default);
+        }
+
+        html[data-style="vuepress"] .markdown-body .markdown-alert {
+            border-left-width: 0.4rem;
+            border-radius: 4px;
+            padding: 12px 16px;
+            background: var(--bg-subtle);
+        }
+
+        html[data-style="vuepress"] .markdown-body .markdown-alert-tip,
+        html[data-style="vuepress"] .markdown-body .markdown-alert-important {
+            background: rgba(62, 175, 124, 0.1);
+        }
+
+        html[data-style="vuepress"] .markdown-body .markdown-alert-warning {
+            background: rgba(231, 192, 0, 0.16);
+        }
+
+        html[data-style="vuepress"] .markdown-body .markdown-alert-caution {
+            background: rgba(204, 0, 0, 0.08);
+        }
+
+        html[data-style="medium"] .markdown-body {
+            padding: 12px 4px 48px;
+        }
+
+        html[data-style="medium"] .markdown-body h1 {
+            letter-spacing: -0.02em;
+            line-height: 1.2;
+        }
+
+        html[data-style="medium"] .markdown-body h2 {
+            letter-spacing: -0.015em;
+        }
+
+        html[data-style="medium"] .markdown-body th,
+        html[data-style="medium"] .markdown-body td {
+            border: none;
+            border-bottom: 1px solid var(--table-border);
+            padding: 10px 8px 10px 0;
+        }
+
+        html[data-style="medium"] .markdown-body th {
+            background: transparent;
+        }
+
+        html[data-style="medium"] .markdown-body blockquote {
+            border-left-width: 3px;
+            border-left-color: var(--fg-default);
+            color: var(--fg-default);
+        }
+
+        html[data-style="medium"] .markdown-body .markdown-alert {
+            background: transparent;
+            border-left-width: 3px;
+            padding-left: 16px;
+        }
+
+        @media (hover: none) {
+            .md-code-copy {
+                opacity: 1;
+            }
+        }
+
+        @media (max-width: 1180px) {
+            .toc-sidebar {
+                position: fixed;
+                top: 0;
+                right: 0;
+                bottom: 0;
+                width: min(300px, 85vw);
+                max-height: none;
+                border-radius: 0;
+                border-top: 0;
+                border-bottom: 0;
+                border-right: 0;
+                z-index: 60;
+                box-shadow: var(--shadow-pop);
+            }
+
+            .toc-close {
+                display: inline-block;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .topbar-inner {
+                padding: 8px 12px;
+                flex-wrap: wrap;
+            }
+
+            .doc-meta-bar {
+                display: none;
+            }
+
+            .topbar-actions {
+                width: 100%;
+                justify-content: flex-end;
+            }
+
+            .gh-btn .btn-label {
+                display: none;
+            }
+
+            .workspace {
+                margin-top: 12px;
+                padding: 0 10px;
+            }
+
+            .markdown-body {
+                padding: 20px 18px 28px;
+            }
+
+            .markdown-body .md-heading-anchor {
+                display: none;
+            }
+
+            .doc-box-header {
+                padding: 9px 14px;
+            }
+        }
+    </style>
+</head>
+<body>
+<header class="topbar">
+    <div class="topbar-inner">
+        <div class="topbar-left">
+            <a class="brand-link" href="/md" title="返回 MD 图床">
+                <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true">
+                    <path d="M14.85 3c.63 0 1.15.52 1.14 1.15v7.7c0 .63-.51 1.15-1.15 1.15H1.15C.52 13 0 12.48 0 11.84V4.15C0 3.52.52 3 1.15 3ZM9 11V5H7L5.5 7 4 5H2v6h2V8l1.5 1.92L7 8v3Zm2.99.5L14.5 8H13V5h-2v3H9.5Z"></path>
+                </svg>
+                <span>MD 图床</span>
+            </a>
+            <div class="doc-crumb">
+                <div class="doc-title-bar" id="topTitle">加载中...</div>
+                <div class="doc-meta-bar" id="topMeta"></div>
+            </div>
+        </div>
+
+        <div class="topbar-actions">
+            <button type="button" class="gh-btn" id="tocToggleBtn" title="目录大纲" hidden>
+                <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
+                    <path d="M2 4a1 1 0 1 0 0-2 1 1 0 0 0 0 2Zm3.75-1.5a.75.75 0 0 0 0 1.5h8.5a.75.75 0 0 0 0-1.5Zm0 5a.75.75 0 0 0 0 1.5h8.5a.75.75 0 0 0 0-1.5Zm0 5a.75.75 0 0 0 0 1.5h8.5a.75.75 0 0 0 0-1.5ZM3 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0Zm-1 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"></path>
+                </svg>
+                <span class="btn-label">目录</span>
+            </button>
+            <button type="button" class="gh-btn" id="rawToggleBtn" title="切换源码视图" hidden>
+                <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
+                    <path d="m11.28 3.22 4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.749.749 0 0 1-1.275-.326.749.749 0 0 1 .215-.734L13.94 8l-3.72-3.72a.749.749 0 0 1 .326-1.275.749.749 0 0 1 .734.215Zm-6.56 0a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042L2.06 8l3.72 3.72a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215L.47 8.53a.75.75 0 0 1 0-1.06Z"></path>
+                </svg>
+                <span class="btn-label" id="rawToggleLabel">源码</span>
+            </button>
+            <div class="menu" id="styleMenu">
+                <button type="button" class="gh-btn" id="styleMenuBtn" title="渲染风格" aria-haspopup="menu"
+                        aria-expanded="false" aria-controls="styleMenuPop">
+                    <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
+                        <path d="M1.75 2.5h12.5a.75.75 0 0 1 0 1.5H9.5v9.25a.75.75 0 0 1-1.5 0V4H1.75a.75.75 0 0 1 0-1.5Z"></path>
+                    </svg>
+                    <span class="btn-label" id="styleLabel">GitHub</span>
+                    <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true">
+                        <path d="m4.427 7.427 3.396 3.396a.25.25 0 0 0 .354 0l3.396-3.396A.25.25 0 0 0 11.396 7H4.604a.25.25 0 0 0-.177.427Z"></path>
+                    </svg>
+                </button>
+                <div class="menu-pop" id="styleMenuPop" role="menu" hidden>
+                    <button type="button" class="menu-item" role="menuitemradio" data-value="github"
+                            aria-checked="true">
+                        <span class="menu-item-name">GitHub</span>
+                        <span class="menu-item-desc">仓库 README</span>
+                    </button>
+                    <button type="button" class="menu-item" role="menuitemradio" data-value="notion"
+                            aria-checked="false">
+                        <span class="menu-item-name">Notion</span>
+                        <span class="menu-item-desc">知识库页面</span>
+                    </button>
+                    <button type="button" class="menu-item" role="menuitemradio" data-value="typora"
+                            aria-checked="false">
+                        <span class="menu-item-name">Typora</span>
+                        <span class="menu-item-desc">写作预览</span>
+                    </button>
+                    <button type="button" class="menu-item" role="menuitemradio" data-value="vuepress"
+                            aria-checked="false">
+                        <span class="menu-item-name">VuePress</span>
+                        <span class="menu-item-desc">技术文档</span>
+                    </button>
+                    <button type="button" class="menu-item" role="menuitemradio" data-value="medium"
+                            aria-checked="false">
+                        <span class="menu-item-name">Medium</span>
+                        <span class="menu-item-desc">长文阅读</span>
+                    </button>
+                </div>
+            </div>
+            <a class="gh-btn" id="downloadBtn" title="下载原文件" hidden>
+                <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
+                    <path d="M2.75 14A1.75 1.75 0 0 1 1 12.25v-2.5a.75.75 0 0 1 1.5 0v2.5c0 .138.112.25.25.25h10.5a.25.25 0 0 0 .25-.25v-2.5a.75.75 0 0 1 1.5 0v2.5A1.75 1.75 0 0 1 13.25 14Z"></path>
+                    <path d="M7.25 7.689V2a.75.75 0 0 1 1.5 0v5.689l1.97-1.969a.749.749 0 1 1 1.06 1.06l-3.25 3.25a.749.749 0 0 1-1.06 0L4.22 6.78a.749.749 0 1 1 1.06-1.06l1.97 1.969Z"></path>
+                </svg>
+                <span class="btn-label">下载</span>
+            </a>
+            <div class="menu" id="themeMenu">
+                <button type="button" class="gh-btn" id="themeMenuBtn" title="颜色主题：跟随系统" aria-haspopup="menu"
+                        aria-expanded="false" aria-controls="themeMenuPop">
+                    <span id="themeIcon"><svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor"
+                                              aria-hidden="true"><path
+                            d="M14.25 1c.966 0 1.75.784 1.75 1.75v7.5A1.75 1.75 0 0 1 14.25 12h-3.302l.279 1.5h1.523a.75.75 0 0 1 0 1.5H3.25a.75.75 0 0 1 0-1.5h1.523l.279-1.5H1.75A1.75 1.75 0 0 1 0 10.25v-7.5C0 1.784.784 1 1.75 1ZM1.75 2.5a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z"></path></svg></span>
+                    <span class="btn-label" id="themeLabel">跟随</span>
+                    <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true">
+                        <path d="m4.427 7.427 3.396 3.396a.25.25 0 0 0 .354 0l3.396-3.396A.25.25 0 0 0 11.396 7H4.604a.25.25 0 0 0-.177.427Z"></path>
+                    </svg>
+                </button>
+                <div class="menu-pop" id="themeMenuPop" role="menu" hidden>
+                    <button type="button" class="menu-item menu-item-single" role="menuitemradio" data-value="system"
+                            aria-checked="true">
+                        <span class="menu-item-name">跟随系统</span>
+                    </button>
+                    <button type="button" class="menu-item menu-item-single" role="menuitemradio" data-value="light"
+                            aria-checked="false">
+                        <span class="menu-item-name">亮色</span>
+                    </button>
+                    <button type="button" class="menu-item menu-item-single" role="menuitemradio" data-value="dark"
+                            aria-checked="false">
+                        <span class="menu-item-name">暗色</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</header>
+
+<div class="workspace">
+    <main class="doc-column">
+        <div class="doc-box">
+            <div class="doc-box-header" id="docBoxHeader" hidden>
+                <div class="doc-box-file">
+                    <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true">
+                        <path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914-.013-.011Z"></path>
+                    </svg>
+                    <span id="docFileName"></span>
+                </div>
+                <div class="doc-box-stats" id="docFileStats"></div>
+            </div>
+
+            <div class="state-box" id="stateBox">正在加载 Markdown 文档...</div>
+            <article class="markdown-body" id="markdownBody" hidden></article>
+            <pre class="raw-view" id="rawView"></pre>
+        </div>
+    </main>
+
+    <aside class="toc-sidebar" id="tocSidebar" hidden aria-label="文档目录">
+        <div class="toc-title">
+            <span>目录</span>
+            <button type="button" class="toc-close" id="tocCloseBtn" aria-label="关闭目录">&times;</button>
+        </div>
+        <ul class="toc-list" id="tocList"></ul>
+    </aside>
+</div>
+
+<div class="toc-backdrop" id="tocBackdrop"></div>
+<div class="lightbox" id="lightbox"><img id="lightboxImg" alt="放大预览"></div>
+<button type="button" class="back-top" id="backTopBtn" title="返回顶部" aria-label="返回顶部">
+    <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true">
+        <path d="M3.22 10.53a.749.749 0 0 1 0-1.06l4.25-4.25a.749.749 0 0 1 1.06 0l4.25 4.25a.749.749 0 1 1-1.06 1.06L8 6.811 4.28 10.53a.749.749 0 0 1-1.06 0Z"></path>
+    </svg>
+</button>
+<script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.js"></script>
+<script src="/js/md-renderer.js"></script>
+<script src="/js/admin-common.js"></script>
+<script>
+    const STYLE_LABELS = {
+        github: 'GitHub',
+        notion: 'Notion',
+        typora: 'Typora',
+        vuepress: 'VuePress',
+        medium: 'Medium'
+    };
+    const THEME_LABELS = {system: '跟随', light: '亮色', dark: '暗色'};
+    const THEME_TITLES = {system: '颜色主题：跟随系统', light: '颜色主题：亮色', dark: '颜色主题：暗色'};
+    const SUN_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 12a4 4 0 1 1 0-8 4 4 0 0 1 0 8Zm0-1.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Zm5.657-8.157a.75.75 0 0 1 0 1.061l-1.061 1.06a.749.749 0 0 1-1.275-.326.749.749 0 0 1 .215-.734l1.06-1.06a.75.75 0 0 1 1.06 0Zm-9.193 9.193a.75.75 0 0 1 0 1.06l-1.06 1.061a.75.75 0 1 1-1.061-1.06l1.06-1.061a.75.75 0 0 1 1.061 0ZM8 0a.75.75 0 0 1 .75.75v1.5a.75.75 0 0 1-1.5 0V.75A.75.75 0 0 1 8 0ZM3 8a.75.75 0 0 1-.75.75H.75a.75.75 0 0 1 0-1.5h1.5A.75.75 0 0 1 3 8Zm13 0a.75.75 0 0 1-.75.75h-1.5a.75.75 0 0 1 0-1.5h1.5A.75.75 0 0 1 16 8Zm-8 5a.75.75 0 0 1 .75.75v1.5a.75.75 0 0 1-1.5 0v-1.5A.75.75 0 0 1 8 13Zm3.536-1.464a.75.75 0 0 1 1.06 0l1.061 1.06a.75.75 0 0 1-1.06 1.061l-1.061-1.06a.75.75 0 0 1 0-1.061ZM2.343 2.343a.75.75 0 0 1 1.061 0l1.06 1.061a.751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018l-1.06-1.06a.75.75 0 0 1 0-1.06Z"></path></svg>';
+    const MOON_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M9.598 1.591a.749.749 0 0 1 .785-.175 7.001 7.001 0 1 1-8.967 8.967.75.75 0 0 1 .961-.96 5.5 5.5 0 0 0 7.046-7.046.75.75 0 0 1 .175-.786Zm1.616 1.945a7 7 0 0 1-7.678 7.678 5.499 5.499 0 1 0 7.678-7.678Z"></path></svg>';
+    const MONITOR_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M14.25 1c.966 0 1.75.784 1.75 1.75v7.5A1.75 1.75 0 0 1 14.25 12h-3.302l.279 1.5h1.523a.75.75 0 0 1 0 1.5H3.25a.75.75 0 0 1 0-1.5h1.523l.279-1.5H1.75A1.75 1.75 0 0 1 0 10.25v-7.5C0 1.784.784 1 1.75 1ZM1.75 2.5a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z"></path></svg>';
+
+    const styleMenu = document.getElementById('styleMenu');
+    const styleMenuBtn = document.getElementById('styleMenuBtn');
+    const styleMenuPop = document.getElementById('styleMenuPop');
+    const styleLabel = document.getElementById('styleLabel');
+    const themeMenu = document.getElementById('themeMenu');
+    const themeMenuBtn = document.getElementById('themeMenuBtn');
+    const themeMenuPop = document.getElementById('themeMenuPop');
+    const themeIcon = document.getElementById('themeIcon');
+    const themeLabel = document.getElementById('themeLabel');
+
+    const topTitle = document.getElementById('topTitle');
+    const topMeta = document.getElementById('topMeta');
+    const docBoxHeader = document.getElementById('docBoxHeader');
+    const docFileName = document.getElementById('docFileName');
+    const docFileStats = document.getElementById('docFileStats');
+    const stateBox = document.getElementById('stateBox');
+    const markdownBody = document.getElementById('markdownBody');
+    const rawView = document.getElementById('rawView');
+    const rawToggleBtn = document.getElementById('rawToggleBtn');
+    const rawToggleLabel = document.getElementById('rawToggleLabel');
+    const tocToggleBtn = document.getElementById('tocToggleBtn');
+    const tocSidebar = document.getElementById('tocSidebar');
+    const tocList = document.getElementById('tocList');
+    const tocCloseBtn = document.getElementById('tocCloseBtn');
+    const tocBackdrop = document.getElementById('tocBackdrop');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const backTopBtn = document.getElementById('backTopBtn');
+    const lightbox = document.getElementById('lightbox');
+    const lightboxImg = document.getElementById('lightboxImg');
+    let themeMode = window.MdChrome.readMode();
+    let currentStyle = window.MdChrome.readStyle();
+    let currentTheme = window.MdChrome.resolve(themeMode);
+    let currentDoc = null;
+    let isRawMode = false;
+    let tocHeadings = [];
+
+    function closeMenus() {
+        document.querySelectorAll('.menu-pop').forEach((pop) => {
+            pop.hidden = true;
+        });
+        document.querySelectorAll('.menu > .gh-btn').forEach((btn) => {
+            btn.setAttribute('aria-expanded', 'false');
+        });
+    }
+
+    function toggleMenu(menu) {
+        const pop = menu.querySelector('.menu-pop');
+        const btn = menu.querySelector('.gh-btn');
+        const willOpen = pop.hidden;
+        closeMenus();
+        if (willOpen) {
+            pop.hidden = false;
+            btn.setAttribute('aria-expanded', 'true');
+        }
+    }
+
+    function syncMenuChecks(pop, value) {
+        pop.querySelectorAll('[data-value]').forEach((item) => {
+            item.setAttribute('aria-checked', item.dataset.value === value ? 'true' : 'false');
+        });
+    }
+
+    function updateChromeControls() {
+        styleLabel.textContent = STYLE_LABELS[currentStyle] || 'GitHub';
+        styleMenuBtn.title = `渲染风格：${styleLabel.textContent}`;
+        syncMenuChecks(styleMenuPop, currentStyle);
+
+        themeLabel.textContent = THEME_LABELS[themeMode] || '跟随';
+        themeMenuBtn.title = THEME_TITLES[themeMode] || THEME_TITLES.system;
+        themeIcon.innerHTML = themeMode === 'dark' ? MOON_ICON : themeMode === 'light' ? SUN_ICON : MONITOR_ICON;
+        syncMenuChecks(themeMenuPop, themeMode);
+    }
+
+    function applyChrome(rerenderDiagrams) {
+        const prev = currentTheme;
+        currentTheme = window.MdChrome.applyAttrs(currentStyle, themeMode);
+        updateChromeControls();
+        if (rerenderDiagrams && prev !== currentTheme && window.MdRenderer) {
+            window.MdRenderer.renderMermaidNodes(markdownBody, currentTheme);
+        }
+    }
+
+    function getDocIdFromUrl() {
+        const params = new URLSearchParams(location.search);
+        const queryFile = params.get('file') || params.get('id');
+        if (queryFile) return queryFile;
+
+        const match = location.pathname.match(/^\/md\/([^/]+)\/?$/);
+        if (match) {
+            return decodeURIComponent(match[1]);
+        }
+        return '';
+    }
+
+    function formatSize(bytes) {
+        if (!bytes) return '0 B';
+        const units = ['B', 'KB', 'MB'];
+        let size = bytes;
+        let idx = 0;
+        while (size >= 1024 && idx < units.length - 1) {
+            size /= 1024;
+            idx += 1;
+        }
+        return `${size.toFixed(idx === 0 ? 0 : 2)} ${units[idx]}`;
+    }
+
+    function formatDateTime(iso) {
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return '-';
+        return d.toLocaleString();
+    }
+
+    function countStats(content) {
+        const lines = content ? content.replace(/\r\n?/g, '\n').split('\n').length : 0;
+        const chars = content ? content.replace(/\s+/g, '').length : 0;
+        return {lines, chars};
+    }
+
+    function isNarrowViewport() {
+        return window.innerWidth <= 1180;
+    }
+
+    function setTocOpen(open) {
+        tocSidebar.hidden = !open;
+        tocToggleBtn.classList.toggle('active', open);
+        tocBackdrop.classList.toggle('open', open && isNarrowViewport());
+    }
+
+    function buildToc(headings) {
+        tocHeadings = headings || [];
+        tocList.innerHTML = '';
+
+        if (!tocHeadings.length) {
+            tocToggleBtn.hidden = true;
+            setTocOpen(false);
+            return;
+        }
+
+        tocToggleBtn.hidden = false;
+        tocHeadings.forEach((h) => {
+            const li = document.createElement('li');
+            li.className = `toc-l${h.level}`;
+            const a = document.createElement('a');
+            a.href = `#${h.id}`;
+            a.textContent = h.text;
+            a.title = h.text;
+            a.dataset.targetId = h.id;
+            a.addEventListener('click', () => {
+                if (isNarrowViewport()) {
+                    setTocOpen(false);
+                }
+            });
+            li.appendChild(a);
+            tocList.appendChild(li);
+        });
+
+        // 宽屏且标题数 >= 2 时默认展开目录
+        setTocOpen(!isNarrowViewport() && tocHeadings.length >= 2);
+        updateActiveToc();
+    }
+
+    function updateActiveToc() {
+        if (!tocHeadings.length || isRawMode) return;
+        const offset = 100;
+        let activeId = tocHeadings[0].id;
+        for (const h of tocHeadings) {
+            const el = document.getElementById(h.id);
+            if (el && el.getBoundingClientRect().top <= offset) {
+                activeId = h.id;
+            }
+        }
+        tocList.querySelectorAll('a').forEach((a) => {
+            a.classList.toggle('active', a.dataset.targetId === activeId);
+        });
+    }
+
+    function setRawMode(raw) {
+        isRawMode = Boolean(raw);
+        markdownBody.classList.toggle('hidden', isRawMode);
+        rawView.classList.toggle('visible', isRawMode);
+        rawToggleBtn.classList.toggle('active', isRawMode);
+        rawToggleLabel.textContent = isRawMode ? '预览' : '源码';
+        if (isRawMode && isNarrowViewport()) {
+            setTocOpen(false);
+        }
+    }
+
+    function showError(title, desc) {
+        topTitle.textContent = title;
+        topMeta.textContent = '';
+        docBoxHeader.hidden = true;
+        markdownBody.hidden = true;
+        stateBox.hidden = false;
+        stateBox.innerHTML = `
+            <h2>${window.MdRenderer.escapeHtml(title)}</h2>
+            <p>${window.MdRenderer.escapeHtml(desc || '')}</p>
+            <a class="gh-btn" href="/md">返回 MD 图床</a>
+        `;
+    }
+
+    async function loadDocument() {
+        const id = getDocIdFromUrl();
+        if (!id) {
+            showError('缺少文档标识', '请从 MD 图床列表选择一个文档打开。');
+            return;
+        }
+
+        try {
+            const response = await fetch(`/api/md/file/${encodeURIComponent(id)}`);
+            const data = await response.json();
+            if (!response.ok) {
+                throw new Error(data.error || '加载文档失败');
+            }
+
+            currentDoc = data;
+            const displayTitle = data.title || data.originalName || data.filename;
+            const stats = countStats(data.content);
+
+            document.title = `${displayTitle} - MD 图床`;
+            topTitle.textContent = displayTitle;
+            topTitle.title = data.originalName || displayTitle;
+            topMeta.textContent = `${data.originalName} · ${formatSize(data.size)} · ${formatDateTime(data.uploadedAt)}`;
+
+            docFileName.textContent = data.originalName || data.filename;
+            docFileStats.textContent = `${stats.lines} 行 · ${stats.chars} 字 · ${formatSize(data.size)}`;
+            docBoxHeader.hidden = false;
+
+            rawView.textContent = data.content || '';
+            rawToggleBtn.hidden = false;
+
+            downloadBtn.href = data.rawUrl;
+            downloadBtn.setAttribute('download', data.originalName || data.filename);
+            downloadBtn.hidden = false;
+
+            stateBox.hidden = true;
+            markdownBody.hidden = false;
+
+            const result = window.MdRenderer.renderMarkdownInto(markdownBody, data.content || '', {
+                theme: currentTheme
+            });
+            buildToc(result.headings);
+
+            // 若 URL 带 hash 锚点，渲染完成后自动滚到对应标题
+            if (location.hash) {
+                const targetId = decodeURIComponent(location.hash.slice(1));
+                const targetEl = document.getElementById(targetId);
+                if (targetEl) {
+                    setTimeout(() => targetEl.scrollIntoView(), 60);
+                }
+            }
+        } catch (error) {
+            showError('无法打开文档', error.message || '文档不存在或已被删除');
+        }
+    }
+
+    styleMenuBtn.addEventListener('click', () => toggleMenu(styleMenu));
+    themeMenuBtn.addEventListener('click', () => toggleMenu(themeMenu));
+
+    styleMenuPop.addEventListener('click', (event) => {
+        const item = event.target.closest('[data-value]');
+        if (!item || !STYLE_LABELS[item.dataset.value]) return;
+        currentStyle = item.dataset.value;
+        window.MdChrome.save(currentStyle, themeMode);
+        closeMenus();
+        applyChrome(false);
+    });
+
+    themeMenuPop.addEventListener('click', (event) => {
+        const item = event.target.closest('[data-value]');
+        if (!item || !THEME_LABELS[item.dataset.value]) return;
+        themeMode = item.dataset.value;
+        window.MdChrome.save(currentStyle, themeMode);
+        closeMenus();
+        applyChrome(true);
+    });
+
+    document.addEventListener('click', (event) => {
+        if (!event.target.closest('.menu')) closeMenus();
+    });
+
+    tocToggleBtn.addEventListener('click', () => {
+        setTocOpen(tocSidebar.hidden);
+    });
+
+    tocCloseBtn.addEventListener('click', () => setTocOpen(false));
+    tocBackdrop.addEventListener('click', () => setTocOpen(false));
+
+    rawToggleBtn.addEventListener('click', () => {
+        setRawMode(!isRawMode);
+    });
+
+    // 图片点击放大
+    markdownBody.addEventListener('click', (event) => {
+        const img = event.target.closest('img');
+        if (!img || !img.src) return;
+        lightboxImg.src = img.src;
+        lightbox.classList.add('open');
+    });
+
+    lightbox.addEventListener('click', () => {
+        lightbox.classList.remove('open');
+    });
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+            closeMenus();
+            lightbox.classList.remove('open');
+            if (isNarrowViewport() && !tocSidebar.hidden) {
+                setTocOpen(false);
+            }
+        }
+    });
+
+    let scrollRaf = false;
+    window.addEventListener('scroll', () => {
+        backTopBtn.classList.toggle('visible', window.scrollY > 360);
+        if (!scrollRaf) {
+            scrollRaf = true;
+            requestAnimationFrame(() => {
+                scrollRaf = false;
+                updateActiveToc();
+            });
+        }
+    }, {passive: true});
+
+    backTopBtn.addEventListener('click', () => {
+        window.scrollTo({top: 0, behavior: 'smooth'});
+    });
+
+    const themeMql = window.matchMedia('(prefers-color-scheme: dark)');
+    themeMql.addEventListener('change', () => {
+        if (themeMode === 'system') applyChrome(true);
+    });
+
+    applyChrome(false);
+    loadDocument();
+</script>
+</body>
+</html>

@@ -188,6 +188,14 @@ function createSchema(conn) {
             PRIMARY KEY (app_id, kind, value)
         );
 
+        CREATE TABLE IF NOT EXISTS md_files (
+            filename TEXT PRIMARY KEY,
+            original_name TEXT NOT NULL DEFAULT '',
+            title TEXT NOT NULL DEFAULT '',
+            size INTEGER NOT NULL DEFAULT 0,
+            uploaded_at TEXT NOT NULL
+        );
+
         CREATE TABLE IF NOT EXISTS meta (
             key TEXT PRIMARY KEY,
             value TEXT

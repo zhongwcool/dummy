@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MD 图床</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="/css/admin.css" rel="stylesheet">
+</head>
+<body>
+<div class="page-shell md-shell">
+    <div class="admin-header">
+        <h1>MD 图床</h1>
+        <div class="admin-actions">
+            <input type="search" class="md-search" id="searchInput" placeholder="搜索标题或文件名"
+                   aria-label="搜索标题或文件名" autocomplete="off">
+        </div>
+    </div>
+
+    <div class="md-workspace">
+        <section class="surface md-list-panel" id="mdList" aria-live="polite"></section>
+
+        <section class="surface md-upload-panel">
+            <div class="drop-zone md-drop" id="dropZone" role="button" tabindex="0" aria-label="拖拽Markdown文件到这里">
+                <svg class="md-drop-icon" viewBox="0 0 24 24" width="28" height="28" fill="none" aria-hidden="true">
+                    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" stroke="currentColor"
+                          stroke-width="1.6" stroke-linejoin="round"/>
+                    <path d="M14 3v5h5" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+                    <path d="M12 17v-5m0 0-2.2 2.2M12 12l2.2 2.2" stroke="currentColor" stroke-width="1.6"
+                          stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <div class="md-drop-title">拖拽Markdown文件到这里</div>
+            </div>
+            <input type="file" id="fileInput" accept=".md,.markdown,.mdown,.mkd,text/markdown,text/plain" multiple
+                   hidden>
+
+            <div class="md-status" id="status"></div>
+
+            <div id="result" hidden>
+                <div class="md-uploaded">
+                    <div class="md-uploaded-info">
+                        <div class="md-uploaded-title" id="uploadedTitle"></div>
+                        <div class="md-uploaded-meta" id="uploadedMeta"></div>
+                    </div>
+                    <div class="md-uploaded-actions">
+                        <button type="button" class="md-copy-btn" id="copyBtn">复制</button>
+                        <a class="md-preview-btn" id="openPreviewBtn" target="_blank" rel="noopener">预览</a>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<template id="mdRowTemplate">
+    <a class="md-row" target="_blank" rel="noopener">
+        <span class="md-row-icon" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor">
+                <path d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914-.013-.011Z"></path>
+            </svg>
+        </span>
+        <span class="md-row-title"></span>
+        <span class="md-row-file"></span>
+        <span class="md-row-end">
+            <span class="md-row-size"></span>
+            <span class="md-row-time"></span>
+        </span>
+    </a>
+</template>
+
+<script src="/js/admin-common.js"></script>
+<script>
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const statusEl = document.getElementById('status');
+    const resultEl = document.getElementById('result');
+    const copyBtn = document.getElementById('copyBtn');
+    const uploadedTitle = document.getElementById('uploadedTitle');
+    const uploadedMeta = document.getElementById('uploadedMeta');
+    const openPreviewBtn = document.getElementById('openPreviewBtn');
+    const mdList = document.getElementById('mdList');
+    const mdRowTemplate = document.getElementById('mdRowTemplate');
+    const searchInput = document.getElementById('searchInput');
+
+    const MAX_SIZE = 5 * 1024 * 1024;
+    const ALLOWED_EXT_RE = /\.(md|markdown|mdown|mkd)$/i;
+    let allFiles = [];
+    let lastPreviewUrl = '';
+    let copyResetTimer = null;
+
+    function formatSize(bytes) {
+        if (!bytes) return '0 B';
+        const units = ['B', 'KB', 'MB'];
+        let size = bytes;
+        let idx = 0;
+        while (size >= 1024 && idx < units.length - 1) {
+            size /= 1024;
+            idx += 1;
+        }
+        return `${size.toFixed(idx === 0 ? 0 : 1)} ${units[idx]}`;
+    }
+
+    function formatShortTime(iso) {
+        const date = new Date(iso);
+        if (Number.isNaN(date.getTime())) return '-';
+        const hh = String(date.getHours()).padStart(2, '0');
+        const mm = String(date.getMinutes()).padStart(2, '0');
+        return `${hh}:${mm}`;
+    }
+
+    function formatDateKey(date) {
+        const y = date.getFullYear();
+        const m = String(date.getMonth() + 1).padStart(2, '0');
+        const d = String(date.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+    }
+
+    function getDateKey(iso) {
+        const date = new Date(iso);
+        if (Number.isNaN(date.getTime())) return '未知日期';
+        return formatDateKey(date);
+    }
+
+    function relativeTag(dateKey) {
+        const now = new Date();
+        if (dateKey === formatDateKey(now)) return '今天';
+        const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+        if (dateKey === formatDateKey(yesterday)) return '昨天';
+        return '';
+    }
+
+    async function copyText(text) {
+        if (!text) return false;
+        if (navigator.clipboard && window.isSecureContext) {
+            try {
+                await navigator.clipboard.writeText(text);
+                return true;
+            } catch (_) {
+                // fallback
+            }
+        }
+
+        const textArea = document.createElement('textarea');
+        textArea.value = text;
+        textArea.setAttribute('readonly', '');
+        textArea.style.position = 'fixed';
+        textArea.style.top = '-9999px';
+        textArea.style.left = '-9999px';
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+        textArea.setSelectionRange(0, textArea.value.length);
+
+        let copied = false;
+        try {
+            copied = document.execCommand('copy');
+        } catch (_) {
+            copied = false;
+        }
+        document.body.removeChild(textArea);
+        return copied;
+    }
+
+    function setStatus(message, isError) {
+        statusEl.textContent = message || '';
+        statusEl.className = isError ? 'md-status error' : 'md-status success';
+    }
+
+    function resetCopyBtn() {
+        if (copyResetTimer) {
+            clearTimeout(copyResetTimer);
+            copyResetTimer = null;
+        }
+        copyBtn.classList.remove('is-copied');
+        copyBtn.textContent = '复制';
+    }
+
+    function renderList() {
+        const keyword = (searchInput.value || '').trim().toLowerCase();
+        const filtered = keyword
+            ? allFiles.filter((item) => {
+                const hay = `${item.title || ''} ${item.originalName || ''} ${item.filename || ''}`.toLowerCase();
+                return hay.includes(keyword);
+            })
+            : allFiles;
+
+        mdList.replaceChildren();
+        if (!filtered.length) {
+            const empty = document.createElement('div');
+            empty.className = 'md-empty';
+            empty.textContent = keyword ? '没有匹配的 Markdown 文档' : '暂无已上传的 Markdown 文档';
+            mdList.appendChild(empty);
+            return;
+        }
+
+        const groups = new Map();
+        filtered.forEach((item) => {
+            const dateKey = getDateKey(item.uploadedAt);
+            if (!groups.has(dateKey)) {
+                groups.set(dateKey, []);
+            }
+            groups.get(dateKey).push(item);
+        });
+
+        groups.forEach((items, dateKey) => {
+            const section = document.createElement('section');
+            section.className = 'md-group';
+
+            const head = document.createElement('div');
+            head.className = 'md-date';
+
+            const tag = relativeTag(dateKey);
+            if (tag) {
+                const tagEl = document.createElement('span');
+                tagEl.className = 'md-date-tag';
+                tagEl.textContent = tag;
+                head.appendChild(tagEl);
+            }
+
+            const label = document.createElement('span');
+            label.className = 'md-date-label';
+            label.textContent = dateKey;
+            head.appendChild(label);
+
+            const count = document.createElement('span');
+            count.className = 'md-date-count';
+            count.textContent = String(items.length);
+            head.appendChild(count);
+            section.appendChild(head);
+
+            const grid = document.createElement('div');
+            grid.className = 'md-grid';
+
+            items.forEach((item) => {
+                const node = mdRowTemplate.content.cloneNode(true);
+                const row = node.querySelector('.md-row');
+                const titleNode = node.querySelector('.md-row-title');
+                const fileNode = node.querySelector('.md-row-file');
+                const sizeNode = node.querySelector('.md-row-size');
+                const timeNode = node.querySelector('.md-row-time');
+
+                const displayTitle = item.title || item.originalName || item.filename;
+                const rawName = item.originalName || item.filename || '';
+                row.href = item.url;
+                row.title = rawName && rawName !== displayTitle ? `${displayTitle}\n${rawName}` : displayTitle;
+                titleNode.textContent = displayTitle;
+                if (!rawName || rawName === displayTitle) {
+                    fileNode.remove();
+                } else {
+                    fileNode.textContent = rawName;
+                }
+                sizeNode.textContent = formatSize(item.size);
+                timeNode.textContent = formatShortTime(item.uploadedAt);
+                grid.appendChild(node);
+            });
+
+            section.appendChild(grid);
+            mdList.appendChild(section);
+        });
+    }
+
+    async function loadFiles() {
+        if (!mdList.querySelector('.md-group')) {
+            const empty = document.createElement('div');
+            empty.className = 'md-empty';
+            empty.textContent = '加载中...';
+            mdList.replaceChildren(empty);
+        }
+        try {
+            const response = await fetch('/api/md/list');
+            const data = await response.json();
+            if (!response.ok) {
+                throw new Error(data.error || '获取列表失败');
+            }
+            allFiles = data.files || [];
+            renderList();
+        } catch (error) {
+            const failed = document.createElement('div');
+            failed.className = 'md-empty is-error';
+            failed.textContent = error.message || '获取列表失败';
+            mdList.replaceChildren(failed);
+        }
+    }
+
+    function validateFile(file) {
+        if (!file) {
+            setStatus('请选择 Markdown 文件', true);
+            return false;
+        }
+        if (!ALLOWED_EXT_RE.test(file.name || '')) {
+            setStatus(`文件 "${file.name}" 格式不支持，仅允许 .md / .markdown`, true);
+            return false;
+        }
+        if (file.size > MAX_SIZE) {
+            setStatus(`文件 "${file.name}" 超过 5MB 限制`, true);
+            return false;
+        }
+        return true;
+    }
+
+    async function uploadSingleFile(file) {
+        const formData = new FormData();
+        formData.append('file', file);
+
+        const response = await fetch('/api/md/upload', {
+            method: 'POST',
+            body: formData
+        });
+        const data = await response.json();
+        if (!response.ok) {
+            throw new Error(data.error || '上传失败');
+        }
+        return data;
+    }
+
+    function showUploaded(uploaded) {
+        lastPreviewUrl = uploaded.url || '';
+        uploadedTitle.textContent = uploaded.title || uploaded.originalName || '';
+        uploadedMeta.textContent = `${uploaded.originalName || ''} · ${formatSize(uploaded.size)}`;
+        openPreviewBtn.href = uploaded.url || '#';
+        resultEl.hidden = false;
+        copyBtn.disabled = false;
+        resetCopyBtn();
+    }
+
+    async function uploadFiles(fileList) {
+        const files = Array.from(fileList || []).filter(Boolean);
+        if (!files.length) return;
+
+        for (const file of files) {
+            if (!validateFile(file)) return;
+        }
+
+        setStatus(files.length > 1 ? `正在上传 ${files.length} 个文件...` : '上传中...');
+        copyBtn.disabled = true;
+
+        let lastUploaded = null;
+        let successCount = 0;
+        try {
+            for (const file of files) {
+                lastUploaded = await uploadSingleFile(file);
+                successCount += 1;
+            }
+
+            if (lastUploaded) {
+                showUploaded(lastUploaded);
+            }
+
+            setStatus(successCount > 1 ? `成功上传 ${successCount} 个文档` : '上传成功');
+            await loadFiles();
+        } catch (error) {
+            setStatus(error.message || '上传失败', true);
+            copyBtn.disabled = !lastPreviewUrl;
+            if (successCount > 0) {
+                await loadFiles();
+            }
+        }
+    }
+
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            fileInput.click();
+        }
+    });
+
+    fileInput.addEventListener('change', (event) => {
+        uploadFiles(event.target.files);
+        fileInput.value = '';
+    });
+
+    dropZone.addEventListener('dragover', (event) => {
+        event.preventDefault();
+        dropZone.classList.add('dragover');
+    });
+
+    dropZone.addEventListener('dragleave', (event) => {
+        if (!dropZone.contains(event.relatedTarget)) {
+            dropZone.classList.remove('dragover');
+        }
+    });
+
+    dropZone.addEventListener('drop', (event) => {
+        event.preventDefault();
+        dropZone.classList.remove('dragover');
+        uploadFiles(event.dataTransfer.files);
+    });
+
+    copyBtn.addEventListener('click', async () => {
+        if (!lastPreviewUrl) return;
+        const copied = await copyText(lastPreviewUrl);
+        if (copied) {
+            resetCopyBtn();
+            copyBtn.classList.add('is-copied');
+            copyBtn.textContent = '已复制';
+            setStatus('预览链接已复制到剪贴板');
+            copyResetTimer = setTimeout(() => {
+                copyBtn.classList.remove('is-copied');
+                copyBtn.textContent = '复制';
+                copyResetTimer = null;
+            }, 1400);
+        } else {
+            setStatus('复制失败，请手动复制', true);
+        }
+    });
+
+    searchInput.addEventListener('input', () => {
+        if (allFiles.length || searchInput.value) {
+            renderList();
+        }
+    });
+
+    loadFiles();
+</script>
+</body>
+</html>

@@ -142,6 +142,18 @@ app.get('/image', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'image.html'));
 });
 
+app.get('/md', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'md.html'));
+});
+
+app.get('/markdown', (req, res) => {
+    res.redirect('/md');
+});
+
+app.get('/md/:id', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'md-view.html'));
+});
+
 app.get('/admin', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'admin.html'));
 });
@@ -166,11 +178,23 @@ app.get('/admin/images', (req, res) => {
     res.redirect('/admin/image');
 });
 
+app.get('/admin/md', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'admin-md.html'));
+});
+
+app.get('/admin/markdown', (req, res) => {
+    res.redirect('/admin/md');
+});
+
 app.get('/admin/stats', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'admin-stats.html'));
 });
 
 // 静态文件服务
+app.use('/markdowns', (req, res, next) => {
+    res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+    next();
+});
 app.use(express.static(path.join(__dirname, 'public')));
 
 // 导入路由
@@ -178,6 +202,7 @@ const userRouter = require('./routes/users');
 const authRouter = require('./routes/auth');
 const updateRouter = require('./routes/update');
 const imageBedRouter = require('./routes/imageBed');
+const mdBedRouter = require('./routes/mdBed');
 const statsRouter = require('./routes/stats');
 
 // 使用路由模块
@@ -185,6 +210,7 @@ app.use('/api/users', userRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/update', updateRouter);
 app.use('/api/image', imageBedRouter);
+app.use('/api/md', mdBedRouter);
 app.use('/api/stats', statsRouter);
 
 app.get('/api/version', (req, res) => {

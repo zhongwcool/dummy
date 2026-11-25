@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MD 图床管理</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="/css/admin.css" rel="stylesheet">
+</head>
+<body>
+<div class="page-shell">
+    <div class="admin-header">
+        <h1>MD 图床管理</h1>
+        <div class="admin-actions">
+            <span class="text-muted small" id="currentUser"></span>
+            <button type="button" class="btn btn-dark btn-sm" data-bs-toggle="modal" data-bs-target="#uploadModal">
+                上传
+            </button>
+            <a href="/md" class="btn btn-light btn-sm">公开 MD 图床</a>
+            <a href="/admin" class="btn btn-light btn-sm">管理首页</a>
+            <button type="button" class="btn btn-outline-danger btn-sm" id="logoutBtn">退出</button>
+        </div>
+    </div>
+
+    <div class="small mb-3" id="status"></div>
+    <div id="mdList">加载中...</div>
+</div>
+
+<div class="modal fade" id="uploadModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header border-0">
+                <h2 class="modal-title fs-5">上传 Markdown</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+            </div>
+            <div class="modal-body pt-0">
+                <div class="drop-zone" id="dropZone">拖拽 Markdown 文件到这里，或点击选择<br>.md / .markdown，单个不超过
+                    5MB
+                </div>
+                <input type="file" id="fileInput" accept=".md,.markdown,.mdown,.mkd,text/markdown,text/plain" multiple
+                       hidden>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+<script src="/js/admin-common.js"></script>
+<script>
+    const MAX_SIZE = 5 * 1024 * 1024;
+    const ALLOWED_EXT_RE = /\.(md|markdown|mdown|mkd)$/i;
+    let uploadModal;
+
+    document.addEventListener('DOMContentLoaded', async function () {
+        const user = await requireAdminAuth();
+        if (!user) return;
+        fillAuthBar();
+        uploadModal = new bootstrap.Modal(document.getElementById('uploadModal'));
+
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        dropZone.addEventListener('click', function () {
+            fileInput.click();
+        });
+        fileInput.addEventListener('change', function (event) {
+            uploadFiles(event.target.files);
+            fileInput.value = '';
+        });
+        dropZone.addEventListener('dragover', function (event) {
+            event.preventDefault();
+            dropZone.classList.add('dragover');
+        });
+        dropZone.addEventListener('dragleave', function () {
+            dropZone.classList.remove('dragover');
+        });
+        dropZone.addEventListener('drop', function (event) {
+            event.preventDefault();
+            dropZone.classList.remove('dragover');
+            uploadFiles(event.dataTransfer.files);
+        });
+
+        loadFiles();
+    });
+
+    function setStatus(message, isError) {
+        const statusEl = document.getElementById('status');
+        statusEl.textContent = message || '';
+        statusEl.className = isError ? 'small mb-3 text-danger' : 'small mb-3 text-success';
+    }
+
+    async function copyText(text) {
+        if (!text) return false;
+        if (navigator.clipboard && window.isSecureContext) {
+            try {
+                await navigator.clipboard.writeText(text);
+                return true;
+            } catch (_) {
+                // fallback
+            }
+        }
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.top = '-9999px';
+        textarea.style.left = '-9999px';
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
+        let ok = false;
+        try {
+            ok = document.execCommand('copy');
+        } catch (_) {
+            ok = false;
+        }
+        document.body.removeChild(textarea);
+        return ok;
+    }
+
+    function formatShortTime(iso) {
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return '';
+        return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+
+    function getDateKey(iso) {
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return '未知日期';
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    async function loadFiles() {
+        const list = document.getElementById('mdList');
+        try {
+            const data = await apiRequest('/api/md/list');
+            const files = data.files || [];
+            if (!files.length) {
+                list.innerHTML = '<div class="surface p-4 text-muted">暂无 Markdown 文档</div>';
+                return;
+            }
+
+            const groups = new Map();
+            files.forEach(function (item) {
+                const key = getDateKey(item.uploadedAt);
+                if (!groups.has(key)) groups.set(key, []);
+                groups.get(key).push(item);
+            });
+
+            list.innerHTML = '';
+            groups.forEach(function (items, dateKey) {
+                const groupWrap = document.createElement('section');
+                groupWrap.className = 'md-admin-group';
+
+                const title = document.createElement('div');
+                title.className = 'group-title';
+                title.textContent = `${dateKey} (${items.length})`;
+                groupWrap.appendChild(title);
+
+                const grid = document.createElement('div');
+                grid.className = 'md-admin-grid';
+
+                items.forEach(function (item) {
+                    const displayTitle = item.title || item.originalName || item.filename;
+                    const metaText = [
+                        formatFileSize(item.size) || '0 B',
+                        formatShortTime(item.uploadedAt),
+                        item.originalName || item.filename
+                    ].filter(Boolean).join(' · ');
+
+                    const card = document.createElement('div');
+                    card.className = 'md-admin-item';
+                    card.innerHTML = `
+                        <a class="md-admin-main" href="${escapeHtml(item.url)}" target="_blank" rel="noopener" title="${escapeHtml(displayTitle + '\n文件：' + (item.originalName || item.filename))}">
+                            <div class="md-admin-badge">MD</div>
+                            <div class="md-admin-info">
+                                <div class="md-admin-title">${escapeHtml(displayTitle)}</div>
+                                <div class="md-admin-meta">${escapeHtml(metaText)}</div>
+                            </div>
+                        </a>
+                        <div class="md-admin-actions">
+                            <button type="button" class="btn btn-sm btn-light copy-btn">复制</button>
+                            <button type="button" class="btn btn-sm btn-danger delete-btn">删除</button>
+                        </div>
+                    `;
+
+                    card.querySelector('.copy-btn').addEventListener('click', async function () {
+                        const copied = await copyText(item.url);
+                        if (copied) {
+                            setStatus('预览链接已复制');
+                        } else {
+                            setStatus('复制失败', true);
+                        }
+                    });
+
+                    card.querySelector('.delete-btn').addEventListener('click', function () {
+                        scheduleUndoableDelete({
+                            message: '文档已删除，5s内可以撤销',
+                            apply: function () {
+                                card.hidden = true;
+                            },
+                            restore: function () {
+                                card.hidden = false;
+                            },
+                            commit: function () {
+                                return apiRequest(`/api/md/${encodeURIComponent(item.filename)}`, {
+                                    method: 'DELETE',
+                                    headers: authHeaders()
+                                }).then(function () {
+                                    setStatus('删除成功');
+                                    return loadFiles();
+                                });
+                            }
+                        });
+                    });
+
+                    grid.appendChild(card);
+                });
+
+                groupWrap.appendChild(grid);
+                list.appendChild(groupWrap);
+            });
+        } catch (error) {
+            list.innerHTML = `<div class="text-danger">${escapeHtml(error.message || '加载失败')}</div>`;
+        }
+    }
+
+    async function uploadFiles(fileList) {
+        const files = Array.from(fileList || []).filter(Boolean);
+        if (!files.length) return;
+
+        for (const file of files) {
+            if (!ALLOWED_EXT_RE.test(file.name || '')) {
+                setStatus(`文件 "${file.name}" 格式不支持，仅允许 .md / .markdown`, true);
+                return;
+            }
+            if (file.size > MAX_SIZE) {
+                setStatus(`文件 "${file.name}" 超过 5MB 限制`, true);
+                return;
+            }
+        }
+
+        setStatus(files.length > 1 ? `正在上传 ${files.length} 个文档...` : '上传中...');
+        let uploaded = 0;
+        try {
+            for (const file of files) {
+                const formData = new FormData();
+                formData.append('file', file);
+                await apiRequest('/api/md/upload', {
+                    method: 'POST',
+                    headers: authHeaders(),
+                    body: formData
+                });
+                uploaded += 1;
+            }
+            setStatus(uploaded > 1 ? `成功上传 ${uploaded} 个文档` : '上传成功');
+            uploadModal.hide();
+            await loadFiles();
+        } catch (error) {
+            setStatus(error.message || '上传失败', true);
+            if (uploaded > 0) {
+                await loadFiles();
+            }
+        }
+    }
+</script>
+</body>
+</html>

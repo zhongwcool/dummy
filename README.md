@@ -37,6 +37,18 @@ sudo nginx -p deploy/nginx
 - 上传成功后返回 `imageUrl`，可直接访问
 - 图片展示：左侧默认按日期分组，组内按上传时间倒序
 
+## MD 图床
+
+- 公开页：`/md`（或 `/md.html`）
+- 独立预览页：`/md/:id`（支持 GitHub 最新 GFM 风格、Alerts、代码高亮、KaTeX 公式、Mermaid 图表、脚注、目录大纲与亮暗主题切换）
+- 管理页：`/admin/md`（需登录）
+- 上传接口：`POST /api/md/upload`（字段名：`file`）
+- 列表接口：`GET /api/md/list`（按上传时间倒序）
+- 详情接口：`GET /api/md/file/:id`
+- 删除接口：`DELETE /api/md/:filename`（需 token）
+- 限制：仅支持 `.md / .markdown / .mdown / .mkd`，单文件不超过 `5MB`
+- 文档展示：固定宽度圆角长方形列表项，默认按日期分组，组内按上传时间倒序
+
 ## 客户端统计
 
 管理页：`/admin/stats`（需 admin 登录）
@@ -60,17 +72,20 @@ sudo nginx -p deploy/nginx
 
 ## 数据存储
 
-账号、应用版本、客户端统计都在同一个 SQLite 库 `data/app.db`（Node 内置 `node:sqlite`，WAL 模式）。连接与建表统一在 `utils/db.js`，业务模块只通过它读写：
+账号、应用版本、客户端统计、MD 文档元信息都在同一个 SQLite 库 `data/app.db`（Node 内置 `node:sqlite`，WAL 模式）。连接与建表统一在
+`utils/db.js`，业务模块只通过它读写：
 
-| 表                                                  | 用途                                                              | 访问模块           |
-|-----------------------------------------------------|-------------------------------------------------------------------|--------------------|
-| `users`                                             | 后台账号（bcrypt 密码、角色、最后登录）                           | `utils/usersDb.js` |
-| `apps`                                              | 应用商店的应用（包名、显示名、logo / banner）                     | `utils/appsDb.js`  |
-| `app_versions`                                      | 每个应用的版本记录，`version_code` 最大者即最新版                 | `utils/appsDb.js`  |
-| `products`                                          | 客户端统计的产品档案，按上报的 appId 自动建档，与 `apps` 互不影响 | `utils/statsDb.js` |
+| 表                                                                       | 用途                                                              | 访问模块           |
+|--------------------------------------------------------------------------|-------------------------------------------------------------------|--------------------|
+| `users`                                                                  | 后台账号（bcrypt 密码、角色、最后登录）                           | `utils/usersDb.js` |
+| `apps`                                                                   | 应用商店的应用（包名、显示名、logo / banner）                     | `utils/appsDb.js`  |
+| `app_versions`                                                           | 每个应用的版本记录，`version_code` 最大者即最新版                 | `utils/appsDb.js`  |
+| `products`                                                               | 客户端统计的产品档案，按上报的 appId 自动建档，与 `apps` 互不影响 | `utils/statsDb.js` |
 | `devices` / `daily_stats` / `device_daily` / `stats_exclusions` / `meta` | 客户端统计                                                        | `utils/statsDb.js` |
+| `md_files`                                                               | MD 图床文档元信息（原文件名、标题、大小、上传时间）               | `utils/mdDb.js`    |
 
-APK 与图片本体仍是磁盘文件（`public/files/`、`public/app-assets/`），库里只存地址。
+APK、图片与 Markdown 本体仍是磁盘文件（`public/files/`、`public/app-assets/`、`public/images/`、`public/markdowns/`
+），库里只存地址或元信息。
 
 **从旧版本升级**：首次启动时自动完成，无需手工操作。
 
