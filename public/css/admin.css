@@ -2327,6 +2327,7 @@ h2.stats-platform-group-title span {
     padding: 0;
     background: transparent;
     box-shadow: none;
+    container-type: inline-size;
 }
 
 .md-upload-panel {
@@ -2382,9 +2383,15 @@ h2.stats-platform-group-title span {
 }
 
 .md-grid {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px 12px;
+}
+
+@container (min-width: 640px) {
+    .md-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
 
 .md-row {

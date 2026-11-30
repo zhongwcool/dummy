@@ -25,6 +25,10 @@
         window.MdChrome = (function () {
             var THEME_KEY = 'md_view_color_mode';
             var STYLE_KEY = 'md_view_style';
+            var WIDTH_KEY = 'md_view_doc_width';
+            var WIDE_KEY = 'md_view_wide';
+            var DOC_WIDTH_MIN = 480;
+            var DOC_WIDTH_MAX = 4000;
             var STYLES = ['github', 'notion', 'typora', 'vuepress', 'medium'];
 
             function storageGet(key) {
@@ -106,16 +110,52 @@
                 storageSet(THEME_KEY, mode);
             }
 
+            function readDocWidth() {
+                var n = parseInt(storageGet(WIDTH_KEY), 10);
+                if (!n || n < DOC_WIDTH_MIN || n > DOC_WIDTH_MAX) return 0;
+                return n;
+            }
+
+            function readWide() {
+                return storageGet(WIDE_KEY) === '1';
+            }
+
+            function applyLayoutPrefs() {
+                var root = document.documentElement;
+                if (readWide()) root.setAttribute('data-layout', 'wide');
+                else root.removeAttribute('data-layout');
+                var w = readDocWidth();
+                if (w) root.style.setProperty('--doc-user', w + 'px');
+                else root.style.removeProperty('--doc-user');
+            }
+
+            function saveDocWidth(px) {
+                storageSet(WIDTH_KEY, px ? String(px) : '');
+            }
+
+            function saveWide(on) {
+                storageSet(WIDE_KEY, on ? '1' : '0');
+            }
+
             applyAttrs(readStyle(), readMode());
+            applyLayoutPrefs();
 
             return {
                 THEME_KEY: THEME_KEY,
                 STYLE_KEY: STYLE_KEY,
+                WIDTH_KEY: WIDTH_KEY,
+                WIDE_KEY: WIDE_KEY,
+                DOC_WIDTH_MIN: DOC_WIDTH_MIN,
                 readStyle: readStyle,
                 readMode: readMode,
+                readDocWidth: readDocWidth,
+                readWide: readWide,
                 resolve: resolve,
                 applyAttrs: applyAttrs,
-                save: save
+                applyLayoutPrefs: applyLayoutPrefs,
+                save: save,
+                saveDocWidth: saveDocWidth,
+                saveWide: saveWide
             };
         })();
     </script>
@@ -558,7 +598,7 @@
         }
 
         .topbar-inner {
-            max-width: 1320px;
+            max-width: min(100%, max(1320px, calc(var(--doc-user, 0px) + 64px)));
             margin: 0 auto;
             padding: 10px 20px;
             display: flex;
@@ -661,20 +701,104 @@
         }
 
         .workspace {
-            max-width: 1320px;
+            max-width: min(100%, max(1320px, calc(var(--doc-user, 0px) + 64px)));
             margin: 24px auto 0;
             padding: 0 20px;
             display: flex;
             align-items: flex-start;
             justify-content: center;
+            gap: 0;
+        }
+
+        html[data-toc="docked"] .topbar-inner,
+        html[data-toc="docked"] .workspace {
+            max-width: min(100%, max(1320px, calc(var(--doc-user, 0px) + 324px)));
+        }
+
+        html[data-layout="wide"] .topbar-inner,
+        html[data-layout="wide"] .workspace {
+            max-width: none;
+        }
+
+        html[data-layout="wide"] .workspace {
             gap: 24px;
+            justify-content: flex-start;
         }
 
         .doc-column {
             width: 100%;
-            max-width: var(--doc-max, 980px);
+            max-width: var(--doc-user, var(--doc-max, 980px));
             min-width: 0;
             flex: 1 1 auto;
+        }
+
+        html[data-layout="wide"] .doc-column {
+            width: auto;
+            max-width: none;
+            flex: 1 1 0;
+        }
+
+        .pane-resizer {
+            flex: 0 0 24px;
+            width: 24px;
+            align-self: stretch;
+            position: relative;
+            z-index: 2;
+            touch-action: none;
+            cursor: col-resize;
+            background: transparent;
+            border: 0;
+            padding: 0;
+        }
+
+        .pane-resizer::before {
+            content: "";
+            position: sticky;
+            top: 92px;
+            display: block;
+            width: 2px;
+            height: 64px;
+            margin: 16px auto 0;
+            border-radius: 2px;
+            background: var(--border-default);
+            opacity: 0.8;
+            transition: background 0.15s ease, opacity 0.15s ease, width 0.15s ease;
+        }
+
+        .pane-resizer:hover::before,
+        .pane-resizer:focus-visible::before,
+        .pane-resizer.dragging::before {
+            width: 3px;
+            opacity: 1;
+            background: var(--accent-fg);
+        }
+
+        .pane-resizer:focus {
+            outline: none;
+        }
+
+        html[data-layout="wide"] .pane-resizer,
+        html:not([data-layout="wide"]) .wide-icon-exit,
+        html:not([data-layout="wide"]) .wide-label-exit,
+        html[data-layout="wide"] .wide-icon-enter,
+        html[data-layout="wide"] .wide-label-enter {
+            display: none;
+        }
+
+        html[data-layout="wide"] #wideToggleBtn {
+            background: var(--accent-subtle);
+            border-color: var(--accent-fg);
+            color: var(--accent-fg);
+        }
+
+        html.is-col-resizing,
+        html.is-col-resizing * {
+            cursor: col-resize !important;
+            user-select: none !important;
+        }
+
+        html.is-col-resizing .doc-column {
+            pointer-events: none;
         }
 
         .doc-box {
@@ -720,6 +844,7 @@
         }
 
         .markdown-body {
+            max-width: none;
             padding: 32px 44px 44px;
             background-color: var(--bg-surface) !important;
             word-wrap: break-word;
@@ -1629,6 +1754,14 @@
         }
 
         @media (max-width: 1180px) {
+            .doc-column {
+                max-width: var(--doc-max, 980px);
+            }
+
+            .pane-resizer {
+                display: none;
+            }
+
             .toc-sidebar {
                 position: fixed;
                 top: 0;
@@ -1716,6 +1849,18 @@
                 </svg>
                 <span class="btn-label" id="rawToggleLabel">源码</span>
             </button>
+            <button type="button" class="gh-btn" id="wideToggleBtn" title="铺满可用宽度" aria-pressed="false">
+                <svg class="wide-icon-enter" viewBox="0 0 16 16" width="14" height="14" fill="currentColor"
+                     aria-hidden="true">
+                    <path d="M1.75 10a.75.75 0 0 1 .75.75v2.5c0 .138.112.25.25.25h2.5a.75.75 0 0 1 0 1.5h-2.5A1.75 1.75 0 0 1 1 13.25v-2.5a.75.75 0 0 1 .75-.75Zm12.5 0a.75.75 0 0 1 .75.75v2.5A1.75 1.75 0 0 1 13.25 15h-2.5a.75.75 0 0 1 0-1.5h2.5a.25.25 0 0 0 .25-.25v-2.5a.75.75 0 0 1 .75-.75ZM2.75 1h2.5a.75.75 0 0 1 0 1.5h-2.5a.25.25 0 0 0-.25.25v2.5a.75.75 0 0 1-1.5 0v-2.5C1 1.784 1.784 1 2.75 1ZM10 1.75a.75.75 0 0 1 .75-.75h2.5c.966 0 1.75.784 1.75 1.75v2.5a.75.75 0 0 1-1.5 0v-2.5a.25.25 0 0 0-.25-.25h-2.5a.75.75 0 0 1-.75-.75Z"></path>
+                </svg>
+                <svg class="wide-icon-exit" viewBox="0 0 16 16" width="14" height="14" fill="currentColor"
+                     aria-hidden="true">
+                    <path d="M5.5 3.75a.75.75 0 0 0-1.5 0v2.5c0 .138.112.25.25.25h2.5a.75.75 0 0 0 0-1.5H5.5V3.75Zm6.5 0a.75.75 0 0 0-1.5 0V5h-1.25a.75.75 0 0 0 0 1.5h2.5a.25.25 0 0 0 .25-.25v-2.5ZM4.25 9.25a.75.75 0 0 0 0 1.5H5.5v1.25a.75.75 0 0 0 1.5 0v-2.5a.25.25 0 0 0-.25-.25h-2.5Zm6.25.25a.25.25 0 0 0-.25.25v2.5a.75.75 0 0 0 1.5 0V11h1.25a.75.75 0 0 0 0-1.5h-2.5Z"></path>
+                </svg>
+                <span class="btn-label wide-label-enter">铺满</span>
+                <span class="btn-label wide-label-exit">还原</span>
+            </button>
             <div class="menu" id="styleMenu">
                 <button type="button" class="gh-btn" id="styleMenuBtn" title="渲染风格" aria-haspopup="menu"
                         aria-expanded="false" aria-controls="styleMenuPop">
@@ -1792,8 +1937,8 @@
     </div>
 </header>
 
-<div class="workspace">
-    <main class="doc-column">
+<div class="workspace" id="workspace">
+    <main class="doc-column" id="docColumn">
         <div class="doc-box">
             <div class="doc-box-header" id="docBoxHeader" hidden>
                 <div class="doc-box-file">
@@ -1810,6 +1955,10 @@
             <pre class="raw-view" id="rawView"></pre>
         </div>
     </main>
+
+    <div class="pane-resizer" id="paneResizer" role="separator" aria-orientation="vertical"
+         aria-label="调整预览宽度" aria-valuemin="480" aria-valuemax="1600" aria-valuenow="980"
+         title="拖拽调整预览宽度，双击恢复默认" tabindex="0"></div>
 
     <aside class="toc-sidebar" id="tocSidebar" hidden aria-label="文档目录">
         <div class="toc-title">
@@ -1872,6 +2021,10 @@
     const tocList = document.getElementById('tocList');
     const tocCloseBtn = document.getElementById('tocCloseBtn');
     const tocBackdrop = document.getElementById('tocBackdrop');
+    const workspace = document.getElementById('workspace');
+    const docColumn = document.getElementById('docColumn');
+    const paneResizer = document.getElementById('paneResizer');
+    const wideToggleBtn = document.getElementById('wideToggleBtn');
     const downloadBtn = document.getElementById('downloadBtn');
     const backTopBtn = document.getElementById('backTopBtn');
     const lightbox = document.getElementById('lightbox');
@@ -1882,6 +2035,8 @@
     let currentDoc = null;
     let isRawMode = false;
     let tocHeadings = [];
+    let paneDrag = null;
+    const DOC_MIN = window.MdChrome.DOC_WIDTH_MIN;
 
     function closeMenus() {
         document.querySelectorAll('.menu-pop').forEach((pop) => {
@@ -1969,10 +2124,95 @@
         return window.innerWidth <= 1180;
     }
 
+    function tocDocked() {
+        return !tocSidebar.hidden && !isNarrowViewport();
+    }
+
+    function syncTocDock() {
+        if (tocDocked()) document.documentElement.setAttribute('data-toc', 'docked');
+        else document.documentElement.removeAttribute('data-toc');
+    }
+
     function setTocOpen(open) {
         tocSidebar.hidden = !open;
         tocToggleBtn.classList.toggle('active', open);
         tocBackdrop.classList.toggle('open', open && isNarrowViewport());
+        syncTocDock();
+    }
+
+    function isWideLayout() {
+        return document.documentElement.getAttribute('data-layout') === 'wide';
+    }
+
+    function resizerEnabled() {
+        return !isNarrowViewport() && !isWideLayout() && getComputedStyle(paneResizer).display !== 'none';
+    }
+
+    function maxDocWidth() {
+        const style = getComputedStyle(workspace);
+        const pad = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+        let extra = 0;
+        if (getComputedStyle(paneResizer).display !== 'none') extra += 24;
+        if (tocDocked()) extra += Math.round(tocSidebar.getBoundingClientRect().width) || 260;
+        return Math.max(DOC_MIN, Math.floor(document.documentElement.clientWidth - pad - extra));
+    }
+
+    function clampWidth(px) {
+        return Math.round(Math.min(maxDocWidth(), Math.max(DOC_MIN, px)));
+    }
+
+    function readCurrentDocWidth() {
+        return Math.round(docColumn.getBoundingClientRect().width);
+    }
+
+    function updateResizerAria() {
+        paneResizer.setAttribute('aria-valuemin', String(DOC_MIN));
+        paneResizer.setAttribute('aria-valuemax', String(maxDocWidth()));
+        paneResizer.setAttribute('aria-valuenow', String(readCurrentDocWidth()));
+    }
+
+    function applyUserWidth(px, persist) {
+        if (px == null) {
+            document.documentElement.style.removeProperty('--doc-user');
+            if (persist) window.MdChrome.saveDocWidth(0);
+        } else {
+            const width = clampWidth(px);
+            document.documentElement.style.setProperty('--doc-user', `${width}px`);
+            if (persist) window.MdChrome.saveDocWidth(width);
+        }
+        updateResizerAria();
+    }
+
+    function syncWideButton() {
+        const on = isWideLayout();
+        wideToggleBtn.classList.toggle('active', on);
+        wideToggleBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        wideToggleBtn.title = on ? '退出铺满（Esc）' : '铺满可用宽度';
+    }
+
+    function setWide(on, persist) {
+        if (on) document.documentElement.setAttribute('data-layout', 'wide');
+        else document.documentElement.removeAttribute('data-layout');
+        if (persist) window.MdChrome.saveWide(on);
+        syncWideButton();
+        updateResizerAria();
+    }
+
+    function finishDrag(pointerId, commit) {
+        if (!paneDrag || pointerId !== paneDrag.pointerId) return;
+        const moved = paneDrag.moved;
+        const width = paneDrag.width;
+        const prev = paneDrag.prev;
+        paneDrag = null;
+        paneResizer.classList.remove('dragging');
+        document.documentElement.classList.remove('is-col-resizing');
+        if (commit && moved) {
+            window.MdChrome.saveDocWidth(width);
+        } else if (moved) {
+            if (prev) document.documentElement.style.setProperty('--doc-user', prev);
+            else document.documentElement.style.removeProperty('--doc-user');
+        }
+        updateResizerAria();
     }
 
     function buildToc(headings) {
@@ -2138,6 +2378,59 @@
         setRawMode(!isRawMode);
     });
 
+    wideToggleBtn.addEventListener('click', () => {
+        setWide(!isWideLayout(), true);
+    });
+
+    paneResizer.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0 || !resizerEnabled()) return;
+        event.preventDefault();
+        paneResizer.focus({preventScroll: true});
+        paneDrag = {
+            pointerId: event.pointerId,
+            startX: event.clientX,
+            startWidth: readCurrentDocWidth(),
+            moved: false,
+            width: readCurrentDocWidth(),
+            prev: document.documentElement.style.getPropertyValue('--doc-user')
+        };
+        paneResizer.classList.add('dragging');
+        document.documentElement.classList.add('is-col-resizing');
+        try {
+            paneResizer.setPointerCapture(event.pointerId);
+        } catch (err) { /* ignore */
+        }
+    });
+
+    paneResizer.addEventListener('pointermove', (event) => {
+        if (!paneDrag || event.pointerId !== paneDrag.pointerId) return;
+        const dx = event.clientX - paneDrag.startX;
+        if (!paneDrag.moved && Math.abs(dx) < 2) return;
+        paneDrag.moved = true;
+        paneDrag.width = clampWidth(paneDrag.startWidth + dx * 2);
+        document.documentElement.style.setProperty('--doc-user', `${paneDrag.width}px`);
+        paneResizer.setAttribute('aria-valuenow', String(paneDrag.width));
+    });
+
+    paneResizer.addEventListener('pointerup', (event) => finishDrag(event.pointerId, true));
+    paneResizer.addEventListener('pointercancel', (event) => finishDrag(event.pointerId, true));
+
+    paneResizer.addEventListener('dblclick', (event) => {
+        if (!resizerEnabled()) return;
+        event.preventDefault();
+        applyUserWidth(null, true);
+    });
+
+    paneResizer.addEventListener('keydown', (event) => {
+        if (!resizerEnabled()) return;
+        let delta = 0;
+        if (event.key === 'ArrowLeft') delta = event.shiftKey ? -80 : -24;
+        else if (event.key === 'ArrowRight') delta = event.shiftKey ? 80 : 24;
+        else return;
+        event.preventDefault();
+        applyUserWidth(readCurrentDocWidth() + delta, true);
+    });
+
     // 图片点击放大
     markdownBody.addEventListener('click', (event) => {
         const img = event.target.closest('img');
@@ -2151,12 +2444,19 @@
     });
 
     document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape') {
-            closeMenus();
-            lightbox.classList.remove('open');
-            if (isNarrowViewport() && !tocSidebar.hidden) {
-                setTocOpen(false);
-            }
+        if (event.key !== 'Escape') return;
+        if (paneDrag) {
+            finishDrag(paneDrag.pointerId, false);
+            return;
+        }
+        const menuOpen = !!document.querySelector('.menu-pop:not([hidden])');
+        const lightOpen = lightbox.classList.contains('open');
+        const tocOverlay = isNarrowViewport() && !tocSidebar.hidden;
+        closeMenus();
+        lightbox.classList.remove('open');
+        if (tocOverlay) setTocOpen(false);
+        if (!menuOpen && !lightOpen && !tocOverlay && isWideLayout()) {
+            setWide(false, true);
         }
     });
 
@@ -2181,6 +2481,17 @@
         if (themeMode === 'system') applyChrome(true);
     });
 
+    window.addEventListener('resize', () => {
+        syncTocDock();
+        if (!tocSidebar.hidden) {
+            tocBackdrop.classList.toggle('open', isNarrowViewport());
+        }
+        updateResizerAria();
+    });
+
+    syncWideButton();
+    syncTocDock();
+    updateResizerAria();
     applyChrome(false);
     loadDocument();
 </script>
