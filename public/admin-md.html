@@ -50,10 +50,12 @@
     const MAX_SIZE = 5 * 1024 * 1024;
     const ALLOWED_EXT_RE = /\.(md|markdown|mdown|mkd)$/i;
     let uploadModal;
+    let canDeleteMd = false;
 
     document.addEventListener('DOMContentLoaded', async function () {
         const user = await requireAdminAuth();
         if (!user) return;
+        canDeleteMd = hasAnyRole(user, ['admin', 'user']);
         fillAuthBar();
         uploadModal = new bootstrap.Modal(document.getElementById('uploadModal'));
 
@@ -179,7 +181,7 @@
                         </a>
                         <div class="md-admin-actions">
                             <button type="button" class="btn btn-sm btn-light copy-btn">复制</button>
-                            <button type="button" class="btn btn-sm btn-danger delete-btn">删除</button>
+                            ${canDeleteMd ? '<button type="button" class="btn btn-sm btn-danger delete-btn">删除</button>' : ''}
                         </div>
                     `;
 
@@ -192,7 +194,8 @@
                         }
                     });
 
-                    card.querySelector('.delete-btn').addEventListener('click', function () {
+                    const deleteBtn = card.querySelector('.delete-btn');
+                    if (deleteBtn) deleteBtn.addEventListener('click', function () {
                         scheduleUndoableDelete({
                             message: '文档已删除，5s内可以撤销',
                             apply: function () {

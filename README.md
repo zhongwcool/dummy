@@ -4,17 +4,57 @@
 
 Node.js + Express 实现简易测试api
 
-## 启动
+## 启动与部署
 
-### 先起 Node
+### 方式一：Docker Compose 一键全栈部署（PostgreSQL + Node + Nginx，推荐生产 / 阿里云 Windows）
 
-Node 在仓库根目录执行：
+[docker-compose.yml](docker-compose.yml) 已统一编排 **3 个容器**，启动后即可直接**不带端口**访问（
+`http://localhost/apps`、`http://localhost/admin`、`http://<局域网IP>/apps`），无需在宿主机手动下载或双击 `nginx.exe`
+，关闭命令行窗口或服务器重启后会自动常驻恢复（`restart: unless-stopped`）：
+
+- `dummy-pg`（PostgreSQL 17）：仅映射本机 `127.0.0.1:5433`
+- `dummy-app`（Node 22 Alpine）：持久化挂载 `./data`、`./logs`、`./public/{files,app-assets,images,markdowns}`、
+  `./deploy/nginx` 与只读 `./.git`
+- `dummy-nginx`（Nginx Alpine）：监听 `80 / 443` 端口，挂载 `./deploy/nginx`，保留原有 `/` 静态下载站，且每 30 秒自动检测
+  `deploy/nginx/conf/ssl` 与 `certs` 变更并热重载 HTTPS 证书
 
 ```powershell
+# Windows 一键部署（首次自动生成强随机 .env，自动停掉宿主机旧 node.exe / nginx.exe，构建启动三容器并验收）
+.\deploy\deploy.ps1
+
+# 拉取最新代码并一键更新上线
+.\deploy\deploy.ps1 -Pull
+
+# 或直接使用标准 Docker Compose 命令
+docker compose up -d --build
+```
+
+容器模式下如需申请公网 IP 免费 HTTPS 证书，直接在容器内执行（`dummy-nginx` 会在 30 秒内自动热重载生效）：
+
+```powershell
+docker compose exec app npm run https:setup
+```
+
+PostgreSQL 备份（输出至 `./backups/`，默认保留最近 14 天，可挂到 Windows 计划任务每日执行）：
+
+```powershell
+.\deploy\backup-pg.ps1
+```
+
+### 方式二：本地开发调试（仅 PostgreSQL 走 Docker，Node 本机直跑）
+
+```powershell
+# 1. 仅启动 PostgreSQL 容器（映射本机 127.0.0.1:5433）
+docker compose up -d postgres
+
+# 2. 本机启动 Node（首次启动自动建表并无感迁移旧 data/app.db 的 users 表账号）
 npm start
 ```
 
-### 再起 Nginx
+> 本地体验系统 Passkey（Windows Hello / Touch ID）时，请通过 `http://localhost/admin`（或 `http://localhost:5000/admin`、生产环境
+> HTTPS 域名）访问。
+
+### 手动独立运行宿主机 Nginx（仅方式二不使用容器 Nginx 时需要）
 
 #### Windows
 把 `nginx.exe` 放进 `deploy/nginx` 后双击
@@ -24,6 +64,24 @@ npm start
 ```powershell
 sudo nginx -p deploy/nginx
 ```
+
+## 免费公网 IP HTTPS（无需域名与备案）
+
+内置纯 Node.js 零依赖 Let's Encrypt ACME v2 客户端（`shortlived` 约 6 天短期 IP 证书），同时保留 `80` 端口
+HTTP（不破坏已发版老客户端）并开启 `443` 端口 HTTPS：
+
+1. **放行端口**：在云服务器安全组入方向放行 TCP **`80`** 与 **`443`**（`0.0.0.0/0`）。
+2. **启动基础服务**：确认 `node app.js` 与 `deploy/nginx` 已正常运行（80 端口可访问）。
+3. **一键申请并生效**（在云主机仓库根目录，建议用管理员 PowerShell 执行以自动放行 Windows 防火墙 443 端口）：
+   ```powershell
+   npm run https:setup
+   # 或手动指定公网 IP：
+   npm run https:setup -- --ip 47.100.194.111
+   ```
+4. **自动续期与状态查看**：
+    - 签发成功后，`node app.js` 运行期间每小时自动检查证书，剩余有效期不足 72 小时会自动向 Let's Encrypt 静默续期并热重载
+      Nginx（可通过 `DISABLE_IP_HTTPS_RENEW=true` 关闭）。
+    - 查看证书与剩余时长：`npm run https:status`；手动触发续期：`npm run https:renew`。
 
 ## 简易图床
 
@@ -72,17 +130,23 @@ sudo nginx -p deploy/nginx
 
 ## 数据存储
 
-账号、应用版本、客户端统计、MD 文档元信息都在同一个 SQLite 库 `data/app.db`（Node 内置 `node:sqlite`，WAL 模式）。连接与建表统一在
-`utils/db.js`，业务模块只通过它读写：
+本项目采用「认证先行上 PostgreSQL + 现有业务保留 SQLite」的渐进式存储架构，便于后期无缝迁往 React / Next.js：
+
+- **PostgreSQL（`DATABASE_URL`，由 `lib/auth.js` 与 `utils/usersDb.js` 管理）**：通过 Better Auth 自动维护 `user`、`session`、
+  `account`、`passkey`、`deviceCode`、`jwks`、`verification` 等表，承载网页 Cookie 会话、手机 App / 电脑客户端 `Bearer`
+  Token、设备码登录与系统 Passkey 通行密钥。
+- **SQLite（`data/app.db`，Node 内置 `node:sqlite` WAL 模式）**：继续存放应用版本、客户端统计与 MD 文档元信息：
 
 | 表                                                                       | 用途                                                              | 访问模块           |
 |--------------------------------------------------------------------------|-------------------------------------------------------------------|--------------------|
-| `users`                                                                  | 后台账号（bcrypt 密码、角色、最后登录）                           | `utils/usersDb.js` |
 | `apps`                                                                   | 应用商店的应用（包名、显示名、logo / banner）                     | `utils/appsDb.js`  |
 | `app_versions`                                                           | 每个应用的版本记录，`version_code` 最大者即最新版                 | `utils/appsDb.js`  |
 | `products`                                                               | 客户端统计的产品档案，按上报的 appId 自动建档，与 `apps` 互不影响 | `utils/statsDb.js` |
 | `devices` / `daily_stats` / `device_daily` / `stats_exclusions` / `meta` | 客户端统计                                                        | `utils/statsDb.js` |
 | `md_files`                                                               | MD 图床文档元信息（原文件名、标题、大小、上传时间）               | `utils/mdDb.js`    |
+
+> **多端登录、系统 Passkey、电脑客户端设备码授权与手机 App
+> 接入规范见 [docs/multi-client-auth.md](docs/multi-client-auth.md)。**
 
 APK、图片与 Markdown 本体仍是磁盘文件（`public/files/`、`public/app-assets/`、`public/images/`、`public/markdowns/`
 ），库里只存地址或元信息。
@@ -146,18 +210,33 @@ APK、图片与 Markdown 本体仍是磁盘文件（`public/files/`、`public/ap
 
 ## API 文档
 
-### 用户认证
+### 多端认证与 Passkey（Better Auth）
 
-- POST /api/auth/login - 用户登录
-- POST /api/auth/logout - 用户登出
-- GET /api/auth/verify - 验证令牌
+- `POST /api/auth/sign-up/email` - 公开注册（支持同时传入 `username`，默认角色 `member`）
+- `POST /api/auth/sign-in/username` / `POST /api/auth/sign-in/email` - 用户名或邮箱登录（网页写 Cookie，手机/电脑读
+  `set-auth-token` / `token`）
+- `POST /api/auth/sign-out` - 销毁当前服务端会话
+- `GET /api/auth/get-session` - 获取当前会话
+- `GET /api/auth/token` / `GET /api/auth/jwks` - 签发 JWT 与暴露 JWKS 公钥集
+- `POST /api/auth/device/code` / `POST /api/auth/device/token` / `/device` - 电脑客户端 RFC 8628 设备码授权登录
+- `/api/auth/passkey/*` - 系统 Passkey（WebAuthn）注册、登录与管理
 
-### 用户管理
+### 个人账号与在线设备自服务（需登录，全部角色可用）
 
-- GET /api/users - 获取用户列表（含 `canDelete` / `isLastAdmin`）
-- POST /api/users - 创建新用户
-- PUT /api/users/:username - 更新用户信息（不能取消最后一个管理员）
-- DELETE /api/users/:username - 删除用户（不能删除当前登录账号或最后一个管理员）
+- `GET /api/account/me` - 获取当前用户档案与会话信息
+- `PUT /api/account/profile` - 修改显示名与邮箱
+- `POST /api/account/change-password` - 修改密码（可选踢出其他设备）
+- `GET /api/account/sessions` - 列出网页 / 手机 / 电脑在线设备
+- `DELETE /api/account/sessions/:sessionId` - 远程踢出单台设备
+- `POST /api/account/sessions/revoke-others` - 一键退出其他所有设备
+
+### 用户管理（需 `admin` 权限）
+
+- `GET /api/users` - 获取用户列表（含在线设备数、Passkey 数、封禁状态、`canDelete` / `isLastAdmin`）
+- `POST /api/users` - 创建新用户
+- `PUT /api/users/:username` - 更新用户信息/角色/封禁状态（变更角色、改密或封禁会即时踢出全端会话；不能取消/封禁最后一个管理员）
+- `POST /api/users/:username/revoke-sessions` - 强制下线指定用户的全部设备
+- `DELETE /api/users/:username` - 删除用户（需在请求体传 `confirmPassword` 二次验密）
 
 ## 开发说明
 

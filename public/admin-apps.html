@@ -86,10 +86,16 @@
     let assetsPackageName = '';
     let pendingAssetKind = '';
     let assetsModal;
+    let canOperateApps = false;
 
     document.addEventListener('DOMContentLoaded', async function () {
         const user = await requireAdminAuth();
         if (!user) return;
+        canOperateApps = hasAnyRole(user, ['admin', 'user']);
+        if (!canOperateApps) {
+            const uploadTrigger = document.querySelector('[data-bs-target="#uploadModal"]');
+            if (uploadTrigger) uploadTrigger.hidden = true;
+        }
         fillAuthBar();
         assetsModal = new bootstrap.Modal(document.getElementById('assetsModal'));
         document.getElementById('uploadForm').addEventListener('submit', function (e) {
@@ -177,7 +183,7 @@
                         <h2>${escapeHtml(app.appName || app.packageName)}</h2>
                         <div class="package-name">包名: <span class="package-copy" title="点击复制" role="button" tabindex="0" onclick="copyPackageName(this, '${encodedPn}')">${escapeHtml(app.packageName)}</span></div>
                     </div>
-                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="openAssetsModal('${encodedPn}')">素材</button>
+                    ${canOperateApps ? `<button type="button" class="btn btn-outline-secondary btn-sm" onclick="openAssetsModal('${encodedPn}')">素材</button>` : ''}
                 </div>
                 ${body}
             </section>
@@ -394,7 +400,7 @@
                 <div class="version-desc">${formatDescription(version.updateDescription)}</div>
                 <div class="version-actions">
                     <a class="btn btn-success btn-sm" href="${escapeHtml(version.downloadUrl || '#')}" download>下载APK</a>
-                    <button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteVersion('${encodeURIComponent(packageName)}', ${Number(version.versionCode)})">删除</button>
+                    ${canOperateApps ? `<button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteVersion('${encodeURIComponent(packageName)}', ${Number(version.versionCode)})">删除</button>` : ''}
                 </div>
             </article>
         `;

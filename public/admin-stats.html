@@ -739,10 +739,7 @@
                 location.hash = encodeURIComponent(appId);
             },
             commit: function () {
-                return apiRequest(statsUrl(appId, ''), {
-                    method: 'DELETE',
-                    headers: deleteAuthHeaders(password)
-                }).then(function () {
+                return apiRequest(statsUrl(appId, ''), deleteAuthRequestOptions(password)).then(function () {
                     pendingDeletedAppId = '';
                     if (!(location.hash || '').replace(/^#/, '')) {
                         return loadProducts();

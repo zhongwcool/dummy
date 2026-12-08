@@ -10,6 +10,8 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 const statsDb = require('./utils/statsDb');
 const serviceVersion = require('./utils/serviceVersion');
+const ipHttps = require('./utils/ipHttps');
+const {initAuth, getAuthNodeHandler, getTrustedOrigins, isPrivateOrLoopbackOrigin} = require('./lib/auth');
 // 获取当前环境，如果未设置则默认为开发环境
 const NODE_ENV = process.env.NODE_ENV || 'production';
 
@@ -122,7 +124,35 @@ async function getExternalIPAddress(callback) {
 
 // 中间件
 app.set('trust proxy', true);
-app.use(cors()); // 允许所有跨域请求
+app.use(cors({
+    origin: (origin, callback) => {
+        // 手机 App、电脑桌面客户端及同源请求可能不带 Origin，直接放行
+        if (!origin) {
+            return callback(null, true);
+        }
+        const trusted = getTrustedOrigins();
+        if (trusted.includes(origin) || isPrivateOrLoopbackOrigin(origin)) {
+            return callback(null, true);
+        }
+        // 非受信跨域来源也允许读取公开只读 API，仅受 Better Auth trustedOrigins 约束认证写操作
+        return callback(null, true);
+    },
+    credentials: true,
+    exposedHeaders: ['set-auth-token']
+}));
+
+// Better Auth 认证处理器必须挂载在 express.json() 之前以读取原始请求流
+app.all('/api/auth/*', (req, res, next) => {
+    try {
+        if (!req.headers['x-real-ip'] && !req.headers['x-forwarded-for'] && req.socket && req.socket.remoteAddress) {
+            req.headers['x-real-ip'] = req.socket.remoteAddress;
+        }
+        Promise.resolve(getAuthNodeHandler()(req, res)).catch(next);
+    } catch (error) {
+        next(error);
+    }
+});
+
 app.use(express.json()); // 解析 JSON 请求体
 app.use(express.urlencoded({extended: true})); // 解析 URL 编码的请求体
 
@@ -154,8 +184,24 @@ app.get('/md/:id', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'md-view.html'));
 });
 
+app.get('/login', (req, res) => {
+    res.redirect('/admin');
+});
+
+app.get('/account', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'admin-account.html'));
+});
+
+app.get('/device', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'device.html'));
+});
+
 app.get('/admin', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'admin.html'));
+});
+
+app.get('/admin/account', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'admin-account.html'));
 });
 
 app.get('/admin/apps', (req, res) => {
@@ -190,6 +236,17 @@ app.get('/admin/stats', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'admin-stats.html'));
 });
 
+// Let's Encrypt HTTP-01 验证目录兜底（即便 80 端口反代直连 Express 也能正常响应）
+app.use('/.well-known/acme-challenge', express.static(
+    path.join(__dirname, 'deploy', 'nginx', 'html', '.well-known', 'acme-challenge'),
+    {
+        dotfiles: 'allow',
+        setHeaders: (res) => {
+            res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+        }
+    }
+));
+
 // 静态文件服务
 app.use('/markdowns', (req, res, next) => {
     res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
@@ -199,7 +256,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 // 导入路由
 const userRouter = require('./routes/users');
-const authRouter = require('./routes/auth');
+const accountRouter = require('./routes/account');
 const updateRouter = require('./routes/update');
 const imageBedRouter = require('./routes/imageBed');
 const mdBedRouter = require('./routes/mdBed');
@@ -207,7 +264,7 @@ const statsRouter = require('./routes/stats');
 
 // 使用路由模块
 app.use('/api/users', userRouter);
-app.use('/api/auth', authRouter);
+app.use('/api/account', accountRouter);
 app.use('/api/update', updateRouter);
 app.use('/api/image', imageBedRouter);
 app.use('/api/md', mdBedRouter);
@@ -228,7 +285,12 @@ app.use((err, req, res, next) => {
     res.status(500).json({error: 'Something went wrong!'});
 });
 
+let statsMaintenanceTimer = null;
+
 function scheduleStatsMaintenance() {
+    if (statsMaintenanceTimer) {
+        return;
+    }
     const run = () => {
         try {
             statsDb.runMaintenance();
@@ -237,18 +299,77 @@ function scheduleStatsMaintenance() {
         }
     };
     run();
-    setInterval(run, 60 * 60 * 1000);
+    statsMaintenanceTimer = setInterval(run, 60 * 60 * 1000);
+    if (typeof statsMaintenanceTimer.unref === 'function') {
+        statsMaintenanceTimer.unref();
+    }
 }
 
-// 启动服务器
-app.listen(PORT, () => {
-    scheduleStatsMaintenance();
-    const localIPs = getLocalIPAddress();
-    getExternalIPAddress((ipAddress) => {
-        console.log(`Server running on http://${ipAddress}:${PORT}`);
-        localIPs.forEach(ip => {
-            console.log(`Server running on http://${ip.address}:${PORT}`);
+let ipHttpsMaintenanceTimer = null;
+let ipHttpsInitialTimer = null;
+
+function scheduleIpHttpsMaintenance() {
+    if (process.env.DISABLE_IP_HTTPS_RENEW === 'true' || ipHttpsMaintenanceTimer) {
+        return;
+    }
+    const run = async () => {
+        try {
+            const res = await ipHttps.renewIfNeeded({
+                log: (msg) => console.log(msg)
+            });
+            if (!res.skipped && res.renewed && res.result) {
+                console.log(`[https] IP 证书自动续期成功 (${res.result.ip})，新有效期至 ${res.result.validTo}`);
+            }
+        } catch (error) {
+            console.error('[https] 自动续期检查失败:', error.message);
+        }
+    };
+    ipHttpsInitialTimer = setTimeout(run, 15 * 1000);
+    if (typeof ipHttpsInitialTimer.unref === 'function') {
+        ipHttpsInitialTimer.unref();
+    }
+    ipHttpsMaintenanceTimer = setInterval(run, 60 * 60 * 1000);
+    if (typeof ipHttpsMaintenanceTimer.unref === 'function') {
+        ipHttpsMaintenanceTimer.unref();
+    }
+}
+
+async function startServer(listenPort = PORT, options = {}) {
+    await initAuth();
+    return new Promise((resolve, reject) => {
+        const server = app.listen(listenPort, () => {
+            if (options.enableStatsMaintenance !== false) {
+                scheduleStatsMaintenance();
+            }
+            if (options.enableIpHttpsMaintenance !== false) {
+                scheduleIpHttpsMaintenance();
+            }
+            if (options.logAddresses !== false) {
+                const localIPs = getLocalIPAddress();
+                const boundPort = server.address().port;
+                getExternalIPAddress((ipAddress) => {
+                    console.log(`Server running on http://${ipAddress}:${boundPort}`);
+                    localIPs.forEach(ip => {
+                        console.log(`Server running on http://${ip.address}:${boundPort}`);
+                    });
+                    console.log(`Passkey / Local Dev: http://localhost:${boundPort}/admin`);
+                    console.log(serviceVersion.display);
+                });
+            }
+            resolve(server);
         });
-        console.log(serviceVersion.display);
+        server.on('error', reject);
     });
-});
+}
+
+if (require.main === module) {
+    startServer().catch((error) => {
+        console.error('服务器启动失败:', error);
+        process.exit(1);
+    });
+}
+
+module.exports = {
+    app,
+    startServer
+};

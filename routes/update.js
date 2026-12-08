@@ -6,7 +6,8 @@ const crypto = require('crypto');
 const multer = require('multer');
 const upload = require('../middleware/fileUpload');
 const assetUpload = require('../middleware/appAssetUpload');
-const {verifyToken} = require('../middleware/auth');
+const {verifyToken, checkRole} = require('../middleware/auth');
+const {OPERATOR_ROLES} = require('../utils/roles');
 const ApkReader = require('node-apk-parser');
 const appsDb = require('../utils/appsDb');
 
@@ -216,7 +217,7 @@ router.get('/', (req, res) => {
  * @desc    上传APK文件并按包名更新对应应用
  * @access  Private
  */
-router.post('/upload', verifyToken, upload.single('apk'), async (req, res) => {
+router.post('/upload', verifyToken, checkRole(OPERATOR_ROLES), upload.single('apk'), async (req, res) => {
     try {
         console.log('收到上传请求');
         console.log('请求体:', req.body);
@@ -316,7 +317,7 @@ router.post('/upload', verifyToken, upload.single('apk'), async (req, res) => {
  * @desc    上传应用 Logo / Banner
  * @access  Private
  */
-router.post('/:packageName/assets', verifyToken, (req, res) => {
+router.post('/:packageName/assets', verifyToken, checkRole(OPERATOR_ROLES), (req, res) => {
     assetUpload.single('image')(req, res, (err) => {
         if (err instanceof multer.MulterError) {
             if (err.code === 'LIMIT_FILE_SIZE') {
@@ -370,7 +371,7 @@ router.post('/:packageName/assets', verifyToken, (req, res) => {
  * @desc    删除应用 Logo / Banner
  * @access  Private
  */
-router.delete('/:packageName/assets', verifyToken, (req, res) => {
+router.delete('/:packageName/assets', verifyToken, checkRole(OPERATOR_ROLES), (req, res) => {
     try {
         const kind = String(req.query.kind || '').toLowerCase();
         if (!ASSET_KINDS.has(kind)) {
@@ -404,7 +405,7 @@ router.delete('/:packageName/assets', verifyToken, (req, res) => {
  * @desc    删除指定应用的指定版本
  * @access  Private
  */
-router.delete('/:packageName/:versionCode', verifyToken, (req, res) => {
+router.delete('/:packageName/:versionCode', verifyToken, checkRole(OPERATOR_ROLES), (req, res) => {
     try {
         const {packageName, versionCode} = req.params;
         const targetVersionCode = parseInt(versionCode, 10);

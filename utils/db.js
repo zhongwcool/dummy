@@ -431,7 +431,16 @@ function getDb() {
     migrateLegacyStatsDbFile();
 
     const conn = new DatabaseSync(DB_PATH, {timeout: 5000});
-    conn.exec('PRAGMA journal_mode = WAL');
+    const desiredJournalMode = String(process.env.SQLITE_JOURNAL_MODE || 'WAL').trim().toUpperCase();
+    const safeJournalMode = ['WAL', 'DELETE', 'TRUNCATE', 'PERSIST', 'MEMORY', 'OFF'].includes(desiredJournalMode)
+        ? desiredJournalMode
+        : 'WAL';
+    try {
+        conn.exec(`PRAGMA journal_mode = ${safeJournalMode}`);
+    } catch (error) {
+        console.warn(`[db] 设置 SQLite journal_mode=${safeJournalMode} 失败，自动回退为 DELETE:`, error.message);
+        conn.exec('PRAGMA journal_mode = DELETE');
+    }
     conn.exec('PRAGMA busy_timeout = 5000');
 
     createSchema(conn);

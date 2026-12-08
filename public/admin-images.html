@@ -44,10 +44,12 @@
 <script>
     const MAX_SIZE = 1 * 1024 * 1024;
     let uploadModal;
+    let canDeleteImages = false;
 
     document.addEventListener('DOMContentLoaded', async function () {
         const user = await requireAdminAuth();
         if (!user) return;
+        canDeleteImages = hasAnyRole(user, ['admin', 'user']);
         fillAuthBar();
         uploadModal = new bootstrap.Modal(document.getElementById('uploadModal'));
 
@@ -115,7 +117,7 @@
                             <div class="small mb-1">${escapeHtml(formatFileSize(item.size) || '0 B')}</div>
                             <div class="d-flex justify-content-between">
                                 <button class="btn btn-sm btn-light copy-btn">复制</button>
-                                <button class="btn btn-sm btn-danger delete-btn">删除</button>
+                                ${canDeleteImages ? '<button class="btn btn-sm btn-danger delete-btn">删除</button>' : ''}
                             </div>
                         </div>
                     `;
@@ -127,7 +129,8 @@
                             setStatus('复制失败', true);
                         }
                     });
-                    card.querySelector('.delete-btn').addEventListener('click', function () {
+                    const deleteBtn = card.querySelector('.delete-btn');
+                    if (deleteBtn) deleteBtn.addEventListener('click', function () {
                         scheduleUndoableDelete({
                             message: '图片已删除，5s内可以撤销',
                             apply: function () {

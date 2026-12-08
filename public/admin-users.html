@@ -14,6 +14,7 @@
     <div class="admin-actions">
         <span class="text-muted small" id="currentUser"></span>
         <button type="button" class="btn btn-dark btn-sm" id="createBtn">新建用户</button>
+        <a href="/admin/account" class="btn btn-outline-primary btn-sm">账号与设备</a>
         <a href="/admin" class="btn btn-light btn-sm">管理首页</a>
         <button type="button" class="btn btn-outline-danger btn-sm" id="logoutBtn">退出</button>
     </div>
@@ -28,6 +29,8 @@
                 <th>显示名</th>
                 <th>邮箱</th>
                 <th>角色</th>
+                <th>设备 / Passkey</th>
+                <th>状态</th>
                 <th>最后登录</th>
                 <th></th>
             </tr>
@@ -50,7 +53,7 @@
                     <input type="hidden" id="editingUsername">
                     <div class="mb-3">
                         <label for="formUsername" class="form-label">用户名</label>
-                        <input type="text" class="form-control" id="formUsername" required>
+                        <input type="text" class="form-control" id="formUsername" minlength="2" maxlength="32" required>
                     </div>
                     <div class="mb-3">
                         <label for="formDisplayName" class="form-label">显示名</label>
@@ -58,20 +61,30 @@
                     </div>
                     <div class="mb-3">
                         <label for="formEmail" class="form-label">邮箱</label>
-                        <input type="email" class="form-control" id="formEmail">
+                        <input type="email" class="form-control" id="formEmail" placeholder="选填，留空则使用占位邮箱">
                     </div>
                     <div class="mb-3">
                         <label for="formRole" class="form-label">角色</label>
                         <select class="form-select" id="formRole">
-                            <option value="admin">admin（全部功能）</option>
-                            <option value="user">user（业务管理，不含用户管理）</option>
-                            <option value="guest">guest（仅 APP / 图床）</option>
+                            <option value="admin">admin（系统管理员：全部功能与用户管理）</option>
+                            <option value="user">user（内部运营：APP / 图床 / MD / 客户端统计）</option>
+                            <option value="guest">guest（受限访客：后台只读查看，无删除/发版权限）</option>
+                            <option value="member">member（公开注册默认角色：仅个人账号与多端登录）</option>
                         </select>
-                        <div class="form-text" id="roleHint">user 可管理 APP、图床和客户端统计。</div>
+                        <div class="form-text" id="roleHint">修改角色、重置密码或封禁账号将立即下线该用户的所有端设备。
+                        </div>
+                    </div>
+                    <div class="mb-3" id="bannedToggleRow" style="display: none;">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="formBanned">
+                            <label class="form-check-label text-danger"
+                                   for="formBanned">封禁此账号（立即踢出全部在线端并禁止登录）</label>
+                        </div>
                     </div>
                     <div class="mb-0">
                         <label for="formPassword" class="form-label" id="passwordLabel">密码</label>
-                        <input type="password" class="form-control" id="formPassword" autocomplete="new-password">
+                        <input type="password" class="form-control" id="formPassword" minlength="6"
+                               autocomplete="new-password">
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -101,32 +114,43 @@
     async function loadUsers() {
         const tbody = document.getElementById('userTable');
         try {
-            const data = await apiRequest('/api/users', {headers: authHeaders()});
+            const data = await apiRequest('/api/users');
             const users = data.users || [];
             if (!users.length) {
-                tbody.innerHTML = '<tr><td colspan="6" class="text-muted">暂无用户</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="8" class="text-muted">暂无用户</td></tr>';
                 return;
             }
             tbody.innerHTML = users.map(function (item) {
+                const revokeBtn = item.activeSessionsCount > 0
+                    ? '<button class="btn btn-outline-warning btn-sm" onclick="revokeSessions(\'' + encodeURIComponent(item.username) + '\')">踢下线</button>'
+                    : '';
                 const deleteBtn = item.canDelete
                     ? '<button class="btn btn-outline-danger btn-sm" onclick="deleteUser(\'' + encodeURIComponent(item.username) + '\')">删除</button>'
                     : '';
+                const statusBadge = item.banned
+                    ? '<span class="badge text-bg-danger">已封禁</span>'
+                    : '<span class="badge text-bg-success">正常</span>';
+                const devicesBadge = `<span class="badge text-bg-light border">${Number(item.activeSessionsCount || 0)} 端</span>`
+                    + (item.passkeysCount > 0 ? ` <span class="badge text-bg-info">${Number(item.passkeysCount)} Key</span>` : '');
                 return `
                     <tr data-username="${escapeHtml(item.username)}">
                         <td data-label="用户名"><span class="user-cell">${escapeHtml(item.username)}</span></td>
                         <td data-label="显示名"><span class="user-cell">${escapeHtml(item.displayName || '')}</span></td>
-                        <td data-label="邮箱"><span class="user-cell">${escapeHtml(item.email || '')}</span></td>
-                        <td data-label="角色"><span class="user-cell">${escapeHtml(item.role || '')}</span></td>
+                        <td data-label="邮箱"><span class="user-cell">${escapeHtml(item.email || '-')}</span></td>
+                        <td data-label="角色"><span class="badge text-bg-secondary">${escapeHtml(item.role || '')}</span></td>
+                        <td data-label="设备 / Passkey">${devicesBadge}</td>
+                        <td data-label="状态">${statusBadge}</td>
                         <td data-label="最后登录"><span class="user-cell">${escapeHtml(formatLastLogin(item.last_login))}</span></td>
                         <td class="user-row-actions">
                             <button class="btn btn-outline-primary btn-sm" onclick="openEdit(decodeURIComponent('${encodeURIComponent(JSON.stringify(item))}'))">编辑</button>
+                            ${revokeBtn}
                             ${deleteBtn}
                         </td>
                     </tr>
                 `;
             }).join('');
         } catch (error) {
-            tbody.innerHTML = `<tr><td colspan="6" class="text-danger">${escapeHtml(error.message || '加载失败')}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="8" class="text-danger">${escapeHtml(error.message || '加载失败')}</td></tr>`;
         }
     }
 
@@ -158,10 +182,12 @@
         document.getElementById('formEmail').value = '';
         document.getElementById('formRole').value = 'user';
         document.getElementById('formRole').disabled = false;
-        document.getElementById('roleHint').textContent = 'user 可管理 APP、图床和客户端统计。';
+        document.getElementById('bannedToggleRow').style.display = 'none';
+        document.getElementById('formBanned').checked = false;
+        document.getElementById('roleHint').textContent = 'user 可管理 APP、图床、MD 和客户端统计；member 为普通多端注册用户。';
         document.getElementById('formPassword').value = '';
         document.getElementById('formPassword').required = true;
-        document.getElementById('passwordLabel').textContent = '密码';
+        document.getElementById('passwordLabel').textContent = '密码（至少 6 位）';
         userModal.show();
     }
 
@@ -173,14 +199,16 @@
         document.getElementById('formUsername').disabled = true;
         document.getElementById('formDisplayName').value = item.displayName || '';
         document.getElementById('formEmail').value = item.email || '';
-        document.getElementById('formRole').value = item.role || 'user';
+        document.getElementById('formRole').value = item.role || 'member';
         document.getElementById('formRole').disabled = Boolean(item.isLastAdmin);
+        document.getElementById('bannedToggleRow').style.display = item.canBan ? 'block' : 'none';
+        document.getElementById('formBanned').checked = Boolean(item.banned);
         document.getElementById('roleHint').textContent = item.isLastAdmin
-            ? '这是最后一个管理员，不能改为其他角色。'
-            : 'user 可管理 APP、图床和客户端统计。';
+            ? '这是最后一个管理员，不能改为其他角色或封禁。'
+            : '修改角色、重置密码或封禁账号将立即下线该用户的所有端设备。';
         document.getElementById('formPassword').value = '';
         document.getElementById('formPassword').required = false;
-        document.getElementById('passwordLabel').textContent = '密码（留空则不修改）';
+        document.getElementById('passwordLabel').textContent = '密码（留空则不修改，至少 6 位）';
         userModal.show();
     }
 
@@ -197,6 +225,9 @@
         try {
             if (editing) {
                 if (!payload.password) delete payload.password;
+                if (document.getElementById('bannedToggleRow').style.display !== 'none') {
+                    payload.banned = document.getElementById('formBanned').checked;
+                }
                 await apiRequest(`/api/users/${encodeURIComponent(editing)}`, {
                     method: 'PUT',
                     headers: authHeaders({'Content-Type': 'application/json'}),
@@ -217,9 +248,27 @@
         }
     }
 
+    async function revokeSessions(encodedUsername) {
+        const username = decodeURIComponent(encodedUsername);
+        if (!window.confirm('确定强制下线 ' + username + ' 在网页、手机和电脑上的所有在线设备吗？')) {
+            return;
+        }
+        try {
+            const data = await apiRequest(`/api/users/${encodeURIComponent(username)}/revoke-sessions`, {
+                method: 'POST',
+                headers: authHeaders({'Content-Type': 'application/json'}),
+                body: '{}'
+            });
+            alert(data.message || '操作成功');
+            await loadUsers();
+        } catch (error) {
+            alert(error.message || '强制下线失败');
+        }
+    }
+
     async function deleteUser(encodedUsername) {
         const username = decodeURIComponent(encodedUsername);
-        const password = await confirmDelete('请输入登录密码以删除用户 ' + username);
+        const password = await confirmDelete('请输入当前管理员密码以删除用户 ' + username);
         if (!password) return;
         const row = Array.prototype.find.call(document.querySelectorAll('#userTable tr[data-username]'), function (tr) {
             return tr.getAttribute('data-username') === username;
@@ -233,10 +282,10 @@
                 if (row) row.hidden = false;
             },
             commit: function () {
-                return apiRequest(`/api/users/${encodeURIComponent(username)}`, {
-                    method: 'DELETE',
-                    headers: deleteAuthHeaders(password)
-                }).then(function () {
+                return apiRequest(
+                    `/api/users/${encodeURIComponent(username)}`,
+                    deleteAuthRequestOptions(password)
+                ).then(function () {
                     return loadUsers();
                 });
             }

@@ -1,34 +1,58 @@
-const TOKEN_KEY = 'authToken';
-const USER_KEY = 'authUser';
+const USER_CACHE_KEY = 'authUserCache';
+const CONSOLE_DEFAULT_ROLES = ['admin', 'user', 'guest'];
 
-function getToken() {
-    return localStorage.getItem(TOKEN_KEY);
+// 清理历史遗留的 localStorage 明文 JWT Token
+try {
+    localStorage.removeItem('authToken');
+    localStorage.removeItem('authUser');
+} catch (error) {
+    // ignore storage restrictions
 }
 
+let cachedUser = null;
+
 function getUser() {
+    if (cachedUser) {
+        return cachedUser;
+    }
     try {
-        return JSON.parse(localStorage.getItem(USER_KEY) || 'null');
+        cachedUser = JSON.parse(sessionStorage.getItem(USER_CACHE_KEY) || 'null');
+        return cachedUser;
     } catch (error) {
         return null;
     }
 }
 
-function saveAuth(data) {
-    persistUser({
-        username: data.username,
-        displayName: data.displayName,
-        role: data.role
-    });
-    localStorage.setItem(TOKEN_KEY, data.token);
+function persistUser(user) {
+    if (!user) {
+        clearAuth();
+        return;
+    }
+    const prev = getUser() || {};
+    cachedUser = {
+        id: user.id || prev.id || '',
+        username: user.username || prev.username || '',
+        displayName: user.displayName || prev.displayName || user.username || '',
+        email: user.email !== undefined ? user.email : (prev.email || ''),
+        isPlaceholderEmail: Boolean(user.isPlaceholderEmail),
+        role: user.role || prev.role || 'member'
+    };
+    try {
+        sessionStorage.setItem(USER_CACHE_KEY, JSON.stringify(cachedUser));
+    } catch (error) {
+        // ignore storage errors
+    }
 }
 
-function persistUser(user) {
-    const prev = getUser() || {};
-    localStorage.setItem(USER_KEY, JSON.stringify({
-        username: user.username || prev.username,
-        displayName: user.displayName || prev.displayName,
-        role: user.role || prev.role
-    }));
+function clearAuth() {
+    cachedUser = null;
+    try {
+        sessionStorage.removeItem(USER_CACHE_KEY);
+        localStorage.removeItem('authToken');
+        localStorage.removeItem('authUser');
+    } catch (error) {
+        // ignore storage errors
+    }
 }
 
 function userRole(user) {
@@ -37,6 +61,10 @@ function userRole(user) {
 
 function hasAnyRole(user, roles) {
     return Array.isArray(roles) && roles.indexOf(userRole(user)) !== -1;
+}
+
+function isConsoleUser(user) {
+    return hasAnyRole(user, CONSOLE_DEFAULT_ROLES);
 }
 
 function applyDashboardEntries(user) {
@@ -49,16 +77,40 @@ function applyDashboardEntries(user) {
 }
 
 function authHeaders(extra) {
-    const headers = extra ? Object.assign({}, extra) : {};
-    const token = getToken();
-    if (token) {
-        headers.Authorization = 'Bearer ' + token;
-    }
-    return headers;
+    return extra ? Object.assign({}, extra) : {};
 }
 
-function deleteAuthHeaders(password) {
-    return authHeaders({ 'X-Confirm-Password': password });
+function deleteAuthRequestOptions(password) {
+    return {
+        method: 'DELETE',
+        headers: authHeaders({'Content-Type': 'application/json'}),
+        body: JSON.stringify({confirmPassword: password})
+    };
+}
+
+function isPasskeySupportedContext() {
+    if (typeof window === 'undefined') {
+        return {supported: false, reason: '当前环境不支持 Passkey'};
+    }
+    const host = (window.location.hostname || '').toLowerCase();
+    const isIpLiteral = /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(':');
+    if (isIpLiteral) {
+        const portSuffix = window.location.port ? ':' + window.location.port : '';
+        return {
+            supported: false,
+            reason: '当前通过 IP 地址（' + host + '）访问，浏览器安全规范要求必须通过 http://localhost' + portSuffix + ' 或正式 HTTPS 域名访问才能启用系统 Passkey'
+        };
+    }
+    if (!window.isSecureContext && host !== 'localhost') {
+        return {
+            supported: false,
+            reason: '当前为非加密 HTTP 访问，系统 Passkey 仅在 http://localhost 或 https:// 域名下可用'
+        };
+    }
+    if (!window.PublicKeyCredential) {
+        return {supported: false, reason: '当前浏览器不支持 WebAuthn / Passkey'};
+    }
+    return {supported: true, reason: ''};
 }
 
 const UNDO_DELETE_MS = 5000;
@@ -199,46 +251,142 @@ function scheduleUndoableDelete(options) {
     });
 }
 
-async function confirmDelete(hint) {
-    const password = window.prompt(hint || '请输入登录密码以确认删除');
-    if (password == null) {
-        return null;
+function ensurePasswordConfirmModal() {
+    let modalEl = document.getElementById('adminPasswordConfirmModal');
+    if (modalEl) {
+        return modalEl;
     }
-    if (!String(password)) {
-        alert('请输入密码');
-        return null;
-    }
-    return String(password);
+    modalEl = document.createElement('div');
+    modalEl.id = 'adminPasswordConfirmModal';
+    modalEl.className = 'modal fade';
+    modalEl.tabIndex = -1;
+    modalEl.setAttribute('aria-hidden', 'true');
+    modalEl.innerHTML =
+        '<div class="modal-dialog modal-dialog-centered modal-sm">' +
+        '<div class="modal-content">' +
+        '<form id="adminPasswordConfirmForm">' +
+        '<div class="modal-header">' +
+        '<h2 class="modal-title fs-6">安全验证</h2>' +
+        '<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>' +
+        '</div>' +
+        '<div class="modal-body">' +
+        '<p class="small text-muted mb-2" id="adminPasswordConfirmHint"></p>' +
+        '<input type="password" class="form-control" id="adminPasswordConfirmInput" autocomplete="current-password" placeholder="请输入登录密码" required>' +
+        '<div class="text-danger small mt-2" id="adminPasswordConfirmError" style="display:none;"></div>' +
+        '</div>' +
+        '<div class="modal-footer">' +
+        '<button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">取消</button>' +
+        '<button type="submit" class="btn btn-danger btn-sm">确认</button>' +
+        '</div>' +
+        '</form>' +
+        '</div>' +
+        '</div>';
+    document.body.appendChild(modalEl);
+    return modalEl;
 }
 
-function clearAuth() {
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(USER_KEY);
+/**
+ * 遮罩密码确认弹窗（替代明文 window.prompt）。
+ */
+function confirmDelete(hint) {
+    const promptText = hint || '请输入登录密码以确认删除';
+    if (typeof window.bootstrap === 'undefined' || !window.bootstrap.Modal) {
+        const fallback = window.prompt(promptText);
+        if (!fallback) {
+            return Promise.resolve(null);
+        }
+        return Promise.resolve(String(fallback));
+    }
+
+    return new Promise(function (resolve) {
+        const modalEl = ensurePasswordConfirmModal();
+        const hintEl = document.getElementById('adminPasswordConfirmHint');
+        const inputEl = document.getElementById('adminPasswordConfirmInput');
+        const errEl = document.getElementById('adminPasswordConfirmError');
+        const formEl = document.getElementById('adminPasswordConfirmForm');
+
+        hintEl.textContent = promptText;
+        inputEl.value = '';
+        errEl.style.display = 'none';
+        errEl.textContent = '';
+
+        let resolved = false;
+        let submittedPassword = null;
+        const modal = window.bootstrap.Modal.getOrCreateInstance(modalEl);
+
+        function cleanup() {
+            formEl.removeEventListener('submit', onSubmit);
+            modalEl.removeEventListener('hidden.bs.modal', onHidden);
+            modalEl.removeEventListener('shown.bs.modal', onShown);
+        }
+
+        function finish(value) {
+            if (resolved) {
+                return;
+            }
+            resolved = true;
+            cleanup();
+            resolve(value);
+        }
+
+        function onShown() {
+            inputEl.focus();
+        }
+
+        function onSubmit(event) {
+            event.preventDefault();
+            const val = inputEl.value;
+            if (!val) {
+                errEl.textContent = '请输入密码';
+                errEl.style.display = 'block';
+                return;
+            }
+            submittedPassword = val;
+            modal.hide();
+        }
+
+        function onHidden() {
+            inputEl.value = '';
+            finish(submittedPassword);
+        }
+
+        formEl.addEventListener('submit', onSubmit);
+        modalEl.addEventListener('hidden.bs.modal', onHidden);
+        modalEl.addEventListener('shown.bs.modal', onShown);
+        modal.show();
+    });
 }
 
-function logout() {
+async function logout() {
+    try {
+        await fetch('/api/auth/sign-out', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {'Content-Type': 'application/json'},
+            body: '{}'
+        });
+    } catch (error) {
+        // ignore network errors on logout
+    }
     clearAuth();
     location.replace('/admin');
 }
 
 async function verifyAuth() {
-    const token = getToken();
-    if (!token) {
-        return null;
-    }
-
     try {
-        const response = await fetch('/api/auth/verify-token', {
-            headers: authHeaders()
+        const response = await fetch('/api/account/me', {
+            credentials: 'same-origin'
         });
-        const data = await response.json();
-        if (!response.ok || !data.valid) {
+        if (!response.ok) {
             clearAuth();
             return null;
         }
-        if (data.user) {
-            persistUser(data.user);
+        const data = await response.json();
+        if (!data || !data.success || !data.user) {
+            clearAuth();
+            return null;
         }
+        persistUser(data.user);
         return data.user;
     } catch (error) {
         clearAuth();
@@ -252,8 +400,12 @@ async function requireAdminAuth(allowedRoles) {
         location.replace('/admin');
         return null;
     }
-    if (allowedRoles && allowedRoles.length && !hasAnyRole(user, allowedRoles)) {
-        location.replace('/admin');
+    const targetRoles = Array.isArray(allowedRoles) && allowedRoles.length
+        ? allowedRoles
+        : CONSOLE_DEFAULT_ROLES;
+
+    if (!hasAnyRole(user, targetRoles)) {
+        location.replace(isConsoleUser(user) ? '/admin' : '/account');
         return null;
     }
     return user;
@@ -263,10 +415,12 @@ function fillAuthBar() {
     const user = getUser();
     const el = document.getElementById('currentUser');
     if (el) {
-        el.textContent = (user && (user.displayName || user.username)) || '已登录';
+        const label = (user && (user.displayName || user.username)) || '已登录';
+        el.textContent = user && user.role ? `${label} (${user.role})` : label;
     }
     const logoutBtn = document.getElementById('logoutBtn');
-    if (logoutBtn) {
+    if (logoutBtn && !logoutBtn.dataset.boundLogout) {
+        logoutBtn.dataset.boundLogout = '1';
         logoutBtn.addEventListener('click', logout);
     }
     fillServiceVersion();
@@ -326,7 +480,8 @@ if (document.readyState === 'loading') {
 }
 
 async function apiRequest(url, options) {
-    const response = await fetch(url, options);
+    const opts = Object.assign({credentials: 'same-origin'}, options || {});
+    const response = await fetch(url, opts);
     let data = {};
     try {
         data = await response.json();

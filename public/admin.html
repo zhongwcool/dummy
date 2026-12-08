@@ -3,31 +3,144 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>管理后台</title>
+    <title>账号登录与控制台</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="/css/admin.css" rel="stylesheet">
+    <style>
+        .auth-tabs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+            padding: 4px;
+            border-radius: 10px;
+            background: rgba(15, 23, 42, 0.06);
+            margin-bottom: 18px;
+        }
+
+        .auth-tab {
+            border: 0;
+            background: transparent;
+            border-radius: 8px;
+            padding: 8px 12px;
+            font-size: 14px;
+            font-weight: 600;
+            color: #475569;
+            transition: all 0.16s ease;
+        }
+
+        .auth-tab.active {
+            background: #fff;
+            color: #0f172a;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+        }
+
+        .auth-divider {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: #94a3b8;
+            font-size: 12px;
+            margin: 16px 0;
+        }
+
+        .auth-divider::before,
+        .auth-divider::after {
+            content: "";
+            flex: 1;
+            height: 1px;
+            background: rgba(15, 23, 42, 0.12);
+        }
+
+        .passkey-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .passkey-note {
+            font-size: 12px;
+            color: #64748b;
+            margin-top: 8px;
+            line-height: 1.5;
+        }
+    </style>
 </head>
 <body>
 <div id="loginPanel" class="login-shell" style="display: none;">
     <div class="login-card">
         <div class="card-body">
-            <div class="dashboard-kicker">Admin</div>
-            <h1 class="h4 mb-2">管理登录</h1>
-            <p class="text-muted mb-4">登录后进入控制台。全新部署默认账号为 <code>admin</code> / <code>admin</code>，请尽快修改密码。
+            <div class="dashboard-kicker">Unified Account</div>
+            <h1 class="h4 mb-2" id="authHeading">账号登录</h1>
+            <p class="text-muted small mb-3" id="authSubheading">
+                支持网页、手机 App 与电脑客户端多端同步，以及系统 Passkey 通行密钥。
             </p>
+
+            <div class="auth-tabs" role="tablist">
+                <button type="button" class="auth-tab active" id="tabSignIn" role="tab" aria-selected="true">登录
+                </button>
+                <button type="button" class="auth-tab" id="tabSignUp" role="tab" aria-selected="false">注册账号</button>
+            </div>
+
             <form id="loginForm">
                 <div class="mb-3">
-                    <label for="username" class="form-label">用户名</label>
-                    <input type="text" class="form-control" id="username" name="username" autocomplete="username" required>
+                    <label for="identifier" class="form-label">用户名或邮箱</label>
+                    <input type="text" class="form-control" id="identifier" name="identifier"
+                           autocomplete="username webauthn" required>
                 </div>
                 <div class="mb-3">
                     <label for="password" class="form-label">密码</label>
                     <input type="password" class="form-control" id="password" name="password" autocomplete="current-password" required>
                 </div>
-                <div id="loginError" class="alert alert-danger py-2" style="display: none;"></div>
+                <div id="loginError" class="alert alert-danger py-2 small" style="display: none;"></div>
                 <div class="d-grid">
-                    <button type="submit" class="btn btn-primary" id="loginBtn">进入系统</button>
+                    <button type="submit" class="btn btn-primary" id="loginBtn">登录</button>
                 </div>
+
+                <div class="auth-divider">或使用设备通行密钥</div>
+                <div class="d-grid">
+                    <button type="button" class="btn btn-outline-dark passkey-btn" id="passkeySignInBtn">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                            <circle cx="9" cy="8" r="3.5" stroke="currentColor" stroke-width="1.8"/>
+                            <path d="M3.5 19c.7-3.2 2.8-5 5.5-5 1.1 0 2.1.3 3 .8" stroke="currentColor"
+                                  stroke-width="1.8" stroke-linecap="round"/>
+                            <circle cx="16.5" cy="14.5" r="2.5" stroke="currentColor" stroke-width="1.8"/>
+                            <path d="M18.3 16.3L21 19m-1.2-1.2L21 16.6" stroke="currentColor" stroke-width="1.8"
+                                  stroke-linecap="round"/>
+                        </svg>
+                        使用 Passkey 通行密钥登录
+                    </button>
+                </div>
+                <div id="passkeyHint" class="passkey-note" style="display: none;"></div>
+            </form>
+
+            <form id="registerForm" style="display: none;">
+                <div class="mb-3">
+                    <label for="regUsername" class="form-label">用户名</label>
+                    <input type="text" class="form-control" id="regUsername" minlength="2" maxlength="32"
+                           autocomplete="username" placeholder="2-32 位字母/数字/下划线" required>
+                </div>
+                <div class="mb-3">
+                    <label for="regEmail" class="form-label">邮箱</label>
+                    <input type="email" class="form-control" id="regEmail" autocomplete="email"
+                           placeholder="name@example.com" required>
+                </div>
+                <div class="mb-3">
+                    <label for="regDisplayName" class="form-label">显示名（可选）</label>
+                    <input type="text" class="form-control" id="regDisplayName" maxlength="64"
+                           placeholder="留空则使用用户名">
+                </div>
+                <div class="mb-3">
+                    <label for="regPassword" class="form-label">密码</label>
+                    <input type="password" class="form-control" id="regPassword" minlength="6"
+                           autocomplete="new-password" placeholder="至少 6 位" required>
+                </div>
+                <div id="registerError" class="alert alert-danger py-2 small" style="display: none;"></div>
+                <div class="d-grid">
+                    <button type="submit" class="btn btn-primary" id="registerBtn">创建账号并登录</button>
+                </div>
+                <p class="passkey-note mb-0">注册后可在「账号与多端安全」页一键绑定本机 Windows Hello / Touch ID / Face
+                    ID。</p>
             </form>
         </div>
     </div>
@@ -38,6 +151,7 @@
         <h1>控制台</h1>
         <div class="admin-actions">
             <span class="text-muted small" id="currentUser"></span>
+            <a href="/admin/account" class="btn btn-outline-primary btn-sm">账号与设备</a>
             <a href="/apps" class="btn btn-light btn-sm">公开页</a>
             <button type="button" class="btn btn-dark btn-sm" id="logoutBtn">退出</button>
         </div>
@@ -45,7 +159,7 @@
 
     <main class="dashboard-main">
         <div class="entry-grid">
-            <a class="entry-card" href="/admin/apps">
+            <a class="entry-card" href="/admin/apps" data-roles="admin,user,guest">
                 <div class="entry-icon">
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                         <path d="M8 3h8l2 4H6l2-4Z" stroke="currentColor" stroke-width="1.7"/>
@@ -71,14 +185,14 @@
                     </svg>
                 </div>
                 <h2>用户管理</h2>
-                <p>维护登录账号、角色和密码。</p>
+                <p>维护登录账号、角色、封禁状态与全端强制下线。</p>
                 <span class="entry-go">进入
                     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                         <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>
                 </span>
             </a>
-            <a class="entry-card" href="/admin/image">
+            <a class="entry-card" href="/admin/image" data-roles="admin,user,guest">
                 <div class="entry-icon">
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                         <rect x="4" y="5" width="16" height="14" rx="3" stroke="currentColor" stroke-width="1.7"/>
@@ -87,7 +201,7 @@
                     </svg>
                 </div>
                 <h2>图床管理</h2>
-                <p>上传图片、复制链接、删除已上传文件。</p>
+                <p>上传图片、复制链接、管理已上传文件。</p>
                 <span class="entry-go">进入
                     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                         <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"
@@ -95,7 +209,7 @@
                     </svg>
                 </span>
             </a>
-            <a class="entry-card" href="/admin/md">
+            <a class="entry-card" href="/admin/md" data-roles="admin,user,guest">
                 <div class="entry-icon">
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                         <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" stroke="currentColor"
@@ -127,6 +241,24 @@
                 <p>查看各产品账号、版本、平台和活跃设备。</p>
                 <span class="entry-go">进入
                     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"
+                              stroke-linejoin="round"/>
+                    </svg>
+                </span>
+            </a>
+            <a class="entry-card" href="/admin/account" data-roles="admin,user,guest,member">
+                <div class="entry-icon">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <rect x="4" y="11" width="16" height="9" rx="2.5" stroke="currentColor" stroke-width="1.7"/>
+                        <path d="M8 11V8a4 4 0 1 1 8 0v3" stroke="currentColor" stroke-width="1.7"
+                              stroke-linecap="round"/>
+                        <circle cx="12" cy="15.5" r="1.4" fill="currentColor"/>
+                    </svg>
+                </div>
+                <h2>账号与多端安全</h2>
+                <p>管理 Passkey 通行密钥、修改密码、查看与踢出多端登录设备。</p>
+                <span class="entry-go">进入
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                         <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>
                 </span>
@@ -135,17 +267,61 @@
     </main>
 </div>
 
+<script src="/js/auth-client.js"></script>
 <script src="/js/admin-common.js"></script>
 <script>
     document.addEventListener('DOMContentLoaded', async function () {
         document.getElementById('loginForm').addEventListener('submit', handleLogin);
+        document.getElementById('registerForm').addEventListener('submit', handleRegister);
+        document.getElementById('tabSignIn').addEventListener('click', function () {
+            switchTab('signin');
+        });
+        document.getElementById('tabSignUp').addEventListener('click', function () {
+            switchTab('signup');
+        });
+        document.getElementById('passkeySignInBtn').addEventListener('click', handlePasskeyLogin);
+
+        const passkeyCheck = isPasskeySupportedContext();
+        if (!passkeyCheck.supported) {
+            const hint = document.getElementById('passkeyHint');
+            hint.textContent = passkeyCheck.reason;
+            hint.style.display = 'block';
+            document.getElementById('passkeySignInBtn').disabled = true;
+        }
+
         const user = await verifyAuth();
         if (user) {
-            showDashboard(user);
+            routeAuthenticatedUser(user);
         } else {
             showLogin();
         }
     });
+
+    function switchTab(mode) {
+        const isSignIn = mode === 'signin';
+        document.getElementById('tabSignIn').classList.toggle('active', isSignIn);
+        document.getElementById('tabSignUp').classList.toggle('active', !isSignIn);
+        document.getElementById('tabSignIn').setAttribute('aria-selected', String(isSignIn));
+        document.getElementById('tabSignUp').setAttribute('aria-selected', String(!isSignIn));
+        document.getElementById('loginForm').style.display = isSignIn ? 'block' : 'none';
+        document.getElementById('registerForm').style.display = isSignIn ? 'none' : 'block';
+        document.getElementById('authHeading').textContent = isSignIn ? '账号登录' : '注册新账号';
+        document.getElementById('loginError').style.display = 'none';
+        document.getElementById('registerError').style.display = 'none';
+    }
+
+    function routeAuthenticatedUser(user) {
+        const nextUrl = new URLSearchParams(window.location.search).get('next');
+        if (nextUrl && nextUrl.startsWith('/') && !nextUrl.startsWith('//')) {
+            location.replace(nextUrl);
+            return;
+        }
+        if (!isConsoleUser(user)) {
+            location.replace('/account');
+            return;
+        }
+        showDashboard(user);
+    }
 
     function showLogin() {
         document.getElementById('loginPanel').style.display = 'grid';
@@ -159,6 +335,20 @@
         applyDashboardEntries(user || getUser());
     }
 
+    function mapAuthError(err, fallback) {
+        const msg = (err && (err.message || err.statusText)) || '';
+        if (/invalid email or password|invalid username or password/i.test(msg)) {
+            return '用户名/邮箱或密码错误';
+        }
+        if (/too many/i.test(msg)) {
+            return '尝试次数过多，请稍后再试';
+        }
+        if (/already exists|already taken/i.test(msg)) {
+            return '用户名或邮箱已被注册';
+        }
+        return msg || fallback;
+    }
+
     async function handleLogin(e) {
         e.preventDefault();
         const loginError = document.getElementById('loginError');
@@ -167,27 +357,101 @@
         loginBtn.disabled = true;
 
         try {
-            const response = await fetch('/api/auth/login', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({
-                    username: document.getElementById('username').value.trim(),
-                    password: document.getElementById('password').value
-                })
-            });
-            const data = await response.json();
-            if (!response.ok || !data.success) {
-                throw new Error(data.message || '登录失败');
+            const identifier = document.getElementById('identifier').value.trim();
+            const password = document.getElementById('password').value;
+            let result;
+            if (identifier.includes('@')) {
+                result = await window.authClient.signIn.email({
+                    email: identifier,
+                    password: password
+                });
+            } else {
+                result = await window.authClient.signIn.username({
+                    username: identifier,
+                    password: password
+                });
+            }
+            if (result && result.error) {
+                throw new Error(mapAuthError(result.error, '登录失败'));
             }
 
-            saveAuth(data);
+            const user = await verifyAuth();
+            if (!user) {
+                throw new Error('会话建立失败，请重试');
+            }
             document.getElementById('loginForm').reset();
-            showDashboard(getUser());
+            routeAuthenticatedUser(user);
         } catch (error) {
-            loginError.textContent = error.message || '登录失败，请重试';
+            loginError.textContent = mapAuthError(error, '登录失败，请重试');
             loginError.style.display = 'block';
         } finally {
             loginBtn.disabled = false;
+        }
+    }
+
+    async function handlePasskeyLogin() {
+        const loginError = document.getElementById('loginError');
+        const btn = document.getElementById('passkeySignInBtn');
+        loginError.style.display = 'none';
+        btn.disabled = true;
+
+        try {
+            const result = await window.authClient.signIn.passkey();
+            if (result && result.error) {
+                throw new Error(mapAuthError(result.error, 'Passkey 登录失败'));
+            }
+            const user = await verifyAuth();
+            if (!user) {
+                throw new Error('Passkey 验证后会话无效，请重试');
+            }
+            routeAuthenticatedUser(user);
+        } catch (error) {
+            const msg = error && error.name === 'NotAllowedError'
+                ? '已取消 Passkey 验证或未找到本机绑定的通行密钥'
+                : mapAuthError(error, 'Passkey 登录失败');
+            loginError.textContent = msg;
+            loginError.style.display = 'block';
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    async function handleRegister(e) {
+        e.preventDefault();
+        const registerError = document.getElementById('registerError');
+        const registerBtn = document.getElementById('registerBtn');
+        registerError.style.display = 'none';
+        registerBtn.disabled = true;
+
+        try {
+            const username = document.getElementById('regUsername').value.trim();
+            const email = document.getElementById('regEmail').value.trim();
+            const displayName = document.getElementById('regDisplayName').value.trim() || username;
+            const password = document.getElementById('regPassword').value;
+
+            const result = await window.authClient.signUp.email({
+                email: email,
+                password: password,
+                name: displayName,
+                username: username,
+                displayUsername: username
+            });
+
+            if (result && result.error) {
+                throw new Error(mapAuthError(result.error, '注册失败'));
+            }
+
+            const user = await verifyAuth();
+            if (!user) {
+                throw new Error('注册成功但自动登录失败，请返回登录页手动登录');
+            }
+            document.getElementById('registerForm').reset();
+            routeAuthenticatedUser(user);
+        } catch (error) {
+            registerError.textContent = mapAuthError(error, '注册失败，请检查输入信息');
+            registerError.style.display = 'block';
+        } finally {
+            registerBtn.disabled = false;
         }
     }
 </script>

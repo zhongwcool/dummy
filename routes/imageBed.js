@@ -3,7 +3,8 @@ const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
 const upload = require('../middleware/imageUpload');
-const {verifyToken} = require('../middleware/auth');
+const {verifyToken, checkRole} = require('../middleware/auth');
+const {OPERATOR_ROLES} = require('../utils/roles');
 
 const router = express.Router();
 const imageDir = path.join(__dirname, '../public/images');
@@ -69,7 +70,7 @@ router.post('/upload', (req, res) => {
     });
 });
 
-router.delete('/:filename', verifyToken, (req, res) => {
+router.delete('/:filename', verifyToken, checkRole(OPERATOR_ROLES), (req, res) => {
     try {
         const filename = path.basename(req.params.filename || '');
         const ext = path.extname(filename).toLowerCase();

@@ -3,7 +3,8 @@ const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
 const upload = require('../middleware/mdUpload');
-const {verifyToken} = require('../middleware/auth');
+const {verifyToken, checkRole} = require('../middleware/auth');
+const {OPERATOR_ROLES} = require('../utils/roles');
 const mdDb = require('../utils/mdDb');
 
 const router = express.Router();
@@ -281,7 +282,7 @@ router.post('/upload', (req, res) => {
     });
 });
 
-router.delete('/:filename', verifyToken, (req, res) => {
+router.delete('/:filename', verifyToken, checkRole(OPERATOR_ROLES), (req, res) => {
     try {
         const filename = normalizeFilename(req.params.filename);
         if (!filename) {

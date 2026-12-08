@@ -3,8 +3,13 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "start": "node app.js"
+    "build:client": "esbuild src/client/auth-client.mjs --bundle --format=iife --platform=browser --target=es2020 --minify --outfile=public/js/auth-client.js",
+    "test": "node --test --test-force-exit tests/auth.test.js",
+    "start": "node app.js",
+    "https:setup": "node scripts/setup-ip-https.js",
+    "https:status": "node scripts/setup-ip-https.js --status",
+    "https:renew": "node scripts/setup-ip-https.js --renew",
+    "test:https": "node --test tests/ip-https.test.js"
   },
   "engines": {
     "node": ">=22.13.0"
@@ -14,7 +19,9 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
+    "@better-auth/passkey": "^1.7.30",
     "bcryptjs": "^3.0.2",
+    "better-auth": "^1.7.30",
     "cors": "^2.8.5",
     "debug": "^4.3.1",
     "dotenv": "^16.4.7",
@@ -24,6 +31,10 @@
     "jsonwebtoken": "^9.0.3",
     "multer": "2.0.2",
     "node-apk-parser": "^0.2.3",
+    "pg": "^8.23.1",
     "winston": "^3.17.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }

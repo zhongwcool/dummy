@@ -2,6 +2,7 @@
 /.env
 /logs/
 /data/
+/backups/
 /public/files/
 /public/images/
 /public/markdowns/
@@ -10,3 +11,6 @@
 /deploy/nginx/logs/*.pid
 /deploy/nginx/temp/*
 !/deploy/nginx/temp/.gitkeep
+/deploy/nginx/certs/
+/deploy/nginx/conf/ssl/*.conf
+/deploy/nginx/html/.well-known/

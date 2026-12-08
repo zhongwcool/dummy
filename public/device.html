@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>电脑客户端设备授权</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="/css/admin.css" rel="stylesheet">
+    <style>
+        .code-input {
+            text-align: center;
+            font-size: 22px;
+            letter-spacing: 0.16em;
+            font-weight: 700;
+            text-transform: uppercase;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        }
+    </style>
+</head>
+<body>
+<div class="login-shell">
+    <div class="login-card">
+        <div class="card-body">
+            <div class="dashboard-kicker">Device Authorization</div>
+            <h1 class="h4 mb-2">电脑客户端授权登录</h1>
+            <p class="text-muted small mb-4">
+                核对桌面客户端或 CLI 上显示的设备授权码，确认后该客户端将自动完成登录，无需在客户端输入密码。
+            </p>
+
+            <div id="needLoginBox" style="display: none;">
+                <div class="alert alert-light border small mb-3">
+                    请先在本浏览器登录您的账号（支持密码或系统 Passkey 一键登录），登录后自动返回此处确认授权码。
+                </div>
+                <div class="d-grid gap-2">
+                    <button type="button" class="btn btn-dark" id="devicePasskeyBtn">使用 Passkey 通行密钥一键登录
+                    </button>
+                    <a href="/admin" class="btn btn-primary" id="goLoginLink">前往账号登录</a>
+                </div>
+            </div>
+
+            <div id="authorizeBox" style="display: none;">
+                <div class="small text-muted mb-3">
+                    当前账号：<strong id="deviceCurrentUser"></strong>
+                    <a href="/account" class="ms-2">账号管理</a>
+                </div>
+
+                <form id="deviceForm">
+                    <div class="mb-3">
+                        <label for="userCodeInput" class="form-label">设备授权码</label>
+                        <input type="text" class="form-control code-input" id="userCodeInput" placeholder="ABCD-EFGH"
+                               required>
+                    </div>
+                    <div id="deviceMessage" class="alert py-2 small" style="display: none;"></div>
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary flex-fill" id="approveBtn">确认授权登录</button>
+                        <button type="button" class="btn btn-outline-danger" id="denyBtn">拒绝</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="/js/auth-client.js"></script>
+<script src="/js/admin-common.js"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', async function () {
+        const params = new URLSearchParams(window.location.search);
+        const initialCode = (params.get('user_code') || '').trim();
+        if (initialCode) {
+            document.getElementById('userCodeInput').value = initialCode;
+        }
+
+        const nextTarget = '/device' + (window.location.search || '');
+        document.getElementById('goLoginLink').href = '/admin?next=' + encodeURIComponent(nextTarget);
+
+        const passkeyCheck = isPasskeySupportedContext();
+        if (!passkeyCheck.supported) {
+            document.getElementById('devicePasskeyBtn').style.display = 'none';
+        }
+
+        document.getElementById('devicePasskeyBtn').addEventListener('click', handlePasskeyQuickLogin);
+        document.getElementById('deviceForm').addEventListener('submit', function (e) {
+            e.preventDefault();
+            submitDecision('approve');
+        });
+        document.getElementById('denyBtn').addEventListener('click', function () {
+            submitDecision('deny');
+        });
+
+        await refreshState();
+    });
+
+    async function refreshState() {
+        const user = await verifyAuth();
+        if (user) {
+            document.getElementById('needLoginBox').style.display = 'none';
+            document.getElementById('authorizeBox').style.display = 'block';
+            document.getElementById('deviceCurrentUser').textContent =
+                (user.displayName || user.username) + ' (' + user.username + ')';
+        } else {
+            document.getElementById('needLoginBox').style.display = 'block';
+            document.getElementById('authorizeBox').style.display = 'none';
+        }
+    }
+
+    async function handlePasskeyQuickLogin() {
+        const btn = document.getElementById('devicePasskeyBtn');
+        btn.disabled = true;
+        try {
+            const res = await window.authClient.signIn.passkey();
+            if (res && res.error) {
+                throw new Error(res.error.message || 'Passkey 登录失败');
+            }
+            await refreshState();
+        } catch (error) {
+            alert(error && error.name === 'NotAllowedError' ? '已取消 Passkey 验证' : (error.message || 'Passkey 登录失败'));
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    function showDeviceMessage(text, isError) {
+        const el = document.getElementById('deviceMessage');
+        el.className = 'alert py-2 small ' + (isError ? 'alert-danger' : 'alert-success');
+        el.textContent = text;
+        el.style.display = 'block';
+    }
+
+    async function submitDecision(action) {
+        const code = document.getElementById('userCodeInput').value.trim().replace(/-/g, '').toUpperCase();
+        if (!code) {
+            showDeviceMessage('请输入设备授权码', true);
+            return;
+        }
+        const approveBtn = document.getElementById('approveBtn');
+        const denyBtn = document.getElementById('denyBtn');
+        approveBtn.disabled = true;
+        denyBtn.disabled = true;
+
+        try {
+            // Better Auth 要求先通过已登录会话认领/校验该设备码，再执行批准或拒绝
+            const verifyRes = await fetch('/api/auth/device?user_code=' + encodeURIComponent(code), {
+                method: 'GET',
+                credentials: 'same-origin'
+            });
+            const verifyData = await verifyRes.json().catch(function () {
+                return {};
+            });
+            if (!verifyRes.ok) {
+                throw new Error(verifyData.error_description || verifyData.message || '授权码无效或已过期');
+            }
+
+            const endpoint = action === 'approve' ? '/api/auth/device/approve' : '/api/auth/device/deny';
+            const res = await fetch(endpoint, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({userCode: code})
+            });
+            const data = await res.json().catch(function () {
+                return {};
+            });
+            if (!res.ok) {
+                throw new Error(data.error_description || data.message || '授权码无效或已过期');
+            }
+            if (action === 'approve') {
+                showDeviceMessage('授权成功！请切回电脑客户端，客户端将在几秒内自动进入登录状态。', false);
+            } else {
+                showDeviceMessage('已拒绝该设备的登录请求。', false);
+            }
+        } catch (error) {
+            showDeviceMessage(error.message || '操作失败', true);
+        } finally {
+            approveBtn.disabled = false;
+            denyBtn.disabled = false;
+        }
+    }
+</script>
+</body>
+</html>
