@@ -1,6 +1,6 @@
 # dummy
 
-Node.js + Express 测试服务。Nginx 对外提供 80/443，Node 监听本机 5000。按运行环境选择下面一种方式，三套配置互不覆盖。每种方式按
+Node.js + Express 测试服务。Nginx 对外提供 80/443，Node 只监听本机 5000。公网访问 80 时，除 `/.well-known/acme-challenge/` 外会跳到 HTTPS；本机和局域网私网地址仍使用 HTTP。按运行环境选择下面一种方式，三套配置互不覆盖。每种方式按
 **首次运行**、**日常运行** 查阅。
 
 功能说明、数据存储、公网 IP HTTPS 与环境变量见文末文档索引。
@@ -11,7 +11,7 @@ Node.js + Express 测试服务。Nginx 对外提供 80/443，Node 监听本机 5
 `http://localhost/apps`、`http://localhost/admin`、`http://<局域网IP>/apps`。
 
 - `dummy-pg`（PostgreSQL 17）：仅映射本机 `127.0.0.1:5433`
-- `dummy-app`（Node 22 Alpine）：挂载 `./data`、`./logs`、`./public/{files,app-assets,images,markdowns}`、`./deploy/nginx`
+- `dummy-app`（Node 22 Alpine）：容器内监听 5000，宿主机只映射 `127.0.0.1`。挂载 `./data`、`./logs`、`./public/{files,app-assets,images,markdowns}`、`./deploy/nginx`
   ，以及只读 `./.git`
 - `dummy-nginx`（Nginx Alpine）：监听 `80 / 443`，挂载 `./deploy/nginx`，保留 `/` 静态下载站；每 30 秒检查
   `deploy/nginx/conf/ssl` 与证书目录并热重载
@@ -62,7 +62,7 @@ docker compose up -d
 
 1. 安装 Node.js `v22.13+`，以及 [PostgreSQL 17 Windows 安装包](https://www.postgresql.org/download/windows/)
    （安装程序会注册系统服务）。需要无端口的 80/443 访问时，把 Windows 版 `nginx.exe` 放进 `deploy/nginx/`。
-2. 用**管理员 PowerShell** 执行。脚本会注册 `SYSTEM` 开机自启与崩溃拉起，并放行 `80 / 443 / 5000`。
+2. 用**管理员 PowerShell** 执行。脚本会注册 `SYSTEM` 开机自启与崩溃拉起，并放行 `80 / 443`。Node 的 5000 只监听 `127.0.0.1`，脚本会删掉已有的 5000 入站规则。
 
 ```powershell
 # 生成 .env、拉起 PostgreSQL、建 dummy 库、装依赖、启动 Node 与 Nginx 并验收

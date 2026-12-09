@@ -1,7 +1,7 @@
 # 免费公网 IP HTTPS
 
-内置零依赖的 Let's Encrypt ACME v2 客户端，为公网 IP 申请 `shortlived` 短期证书（约 6 天）。80 端口继续提供 HTTP，443 端口提供
-HTTPS。
+内置零依赖的 Let's Encrypt ACME v2 客户端，为公网 IP 申请 `shortlived` 短期证书（约 6 天）。443 端口提供
+HTTPS。公网访问 80 时只响应 `/.well-known/acme-challenge/`，其余请求 308 到 HTTPS（保留 POST 请求方法与请求体）。本机和局域网私网地址仍可使用 HTTP。
 
 证书文件写在 `deploy/nginx/certs/`，站点配置写在 `deploy/nginx/conf/ssl/ip-https.conf`。脚本打印「配置成功」只表示证书和配置已经落盘。浏览器能打开
 `https://<公网IP>/apps`，还要满足：Nginx 正在监听 443，Node 正在监听 `127.0.0.1:5000`，云安全组放行了 TCP 80 和 443。
@@ -11,7 +11,7 @@ HTTPS。
 
 ## 放行端口
 
-云服务器安全组入方向放行 TCP `80` 与 `443`（`0.0.0.0/0`）。HTTP-01 校验走 80，站点访问走 443，两条都要开。
+云服务器安全组入方向放行 TCP `80` 与 `443`（`0.0.0.0/0`）。HTTP-01 校验走 80，站点访问走 443，两条都要开。不要放行 `5000`；如果以前加过，删除入方向 TCP `5000`。Node 的 5000 只给本机 Nginx 反代。
 
 Windows 上用管理员 PowerShell 执行 `npm run https:setup` 时，脚本会添加本机防火墙入站规则「Dummy HTTPS (TCP-In 443)
 」。非管理员运行时这条规则不会自动加上。

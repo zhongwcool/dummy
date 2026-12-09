@@ -16,6 +16,7 @@
 
 ```text
 PORT=5000
+HOST=127.0.0.1
 HTTP_PORT=80
 HTTPS_PORT=443
 NODE_ENV=production
@@ -41,6 +42,7 @@ CORS_ORIGINS=http://localhost:5000,http://localhost
 - `BETTER_AUTH_SECRET` 至少 32 位。未配置时回退读取 `JWT_SECRET`。生产环境用 `openssl rand -hex 32` 生成，开发、测试、生产各用各的。
 - 对外使用自己的域名时，同时改 `BETTER_AUTH_URL`、`PASSKEY_RP_ID`、`CORS_ORIGINS`。Passkey
   的域名限制见 [multi-client-auth.md](multi-client-auth.md)。
+- `HOST`：Node 监听地址，默认 `127.0.0.1`。Docker 容器内由 Compose 设为 `0.0.0.0`，宿主机端口仍只绑定回环。
 - `DATA_DIR`：SQLite 与迁移源文件所在目录，默认 `./data`。
 - `DISABLE_IP_HTTPS_RENEW=true`：关闭进程内的 IP 证书自动续期。见 [ip-https.md](ip-https.md)。
 - `.env` 已在 `.gitignore` 中，不要提交。

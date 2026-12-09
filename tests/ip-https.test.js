@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
-const {execFileSync} = require('node:child_process');
+const {execFileSync, spawn} = require('node:child_process');
 const ipaddr = require('ipaddr.js');
 
 const ipHttps = require('../utils/ipHttps');
@@ -152,7 +152,7 @@ function makeTempNginxCopy(t) {
     fs.mkdirSync(path.join(tempDir, 'temp'), {recursive: true});
     fs.mkdirSync(path.join(tempDir, 'html'), {recursive: true});
 
-    for (const file of ['nginx.conf', 'dummy-routes.conf', 'dummy-proxy.conf', 'mime.types']) {
+    for (const file of ['nginx.conf', 'dummy-routes.conf', 'dummy-proxy.conf', 'mime.types', 'public-http-guard.conf', 'public-http-redirect.conf']) {
         fs.copyFileSync(
             path.join(WORKSPACE_NGINX_DIR, 'conf', file),
             path.join(tempDir, 'conf', file)
@@ -485,4 +485,167 @@ test('workspace deploy/nginx config passes nginx -t without generated SSL certs'
         encoding: 'utf8',
         stdio: 'pipe'
     });
+});
+
+test('public-http-guard exempts ACME HTTP-01 and LAN traffic while redirecting public POST with 308', async (t) => {
+    const workspaceNginxExe = path.join(WORKSPACE_NGINX_DIR, 'nginx.exe');
+    if (process.platform !== 'win32' || !fs.existsSync(workspaceNginxExe)) {
+        return;
+    }
+
+    const tempNginxDir = makeTempNginxCopy(t);
+    const challengeDir = path.join(tempNginxDir, 'html', '.well-known', 'acme-challenge');
+    fs.mkdirSync(challengeDir, {recursive: true});
+    const tokenName = 'TestToken_PublicGuard308';
+    const tokenValue = `${tokenName}.expected-thumbprint`;
+    fs.writeFileSync(path.join(challengeDir, tokenName), tokenValue, 'utf8');
+
+    const backend = http.createServer((req, res) => {
+        res.writeHead(200, {'Content-Type': 'application/json'});
+        res.end(JSON.stringify({ok: true, method: req.method, url: req.url}));
+    });
+    await new Promise((resolve) => backend.listen(0, '127.0.0.1', resolve));
+    const backendPort = backend.address().port;
+
+    const reservePort = () => new Promise((resolve) => {
+        const probe = http.createServer();
+        probe.listen(0, '127.0.0.1', () => {
+            const port = probe.address().port;
+            probe.close(() => resolve(port));
+        });
+    });
+
+    const httpRequest = (port, urlPath, headers = {}, method = 'GET', body = '') => new Promise((resolve, reject) => {
+        const reqHeaders = {...headers};
+        if (body) {
+            reqHeaders['Content-Type'] = 'application/json';
+            reqHeaders['Content-Length'] = Buffer.byteLength(body);
+        }
+        const req = http.request({host: '127.0.0.1', port, path: urlPath, method, headers: reqHeaders}, (res) => {
+            let text = '';
+            res.on('data', (chunk) => {
+                text += chunk;
+            });
+            res.on('end', () => resolve({
+                status: res.statusCode,
+                location: res.headers.location || '',
+                body: text
+            }));
+        });
+        req.on('error', reject);
+        if (body) {
+            req.write(body);
+        }
+        req.end();
+    });
+
+    const stopProc = async (proc) => {
+        if (!proc || proc.exitCode !== null) {
+            return;
+        }
+        await new Promise((resolve) => {
+            const timer = setTimeout(resolve, 1000);
+            proc.once('exit', () => {
+                clearTimeout(timer);
+                resolve();
+            });
+            try {
+                proc.kill();
+            } catch (_) {
+                clearTimeout(timer);
+                resolve();
+            }
+        });
+    };
+
+    const waitReady = async (port) => {
+        const deadline = Date.now() + 4000;
+        while (Date.now() < deadline) {
+            try {
+                await httpRequest(port, '/api/version');
+                return;
+            } catch (_) {
+                await new Promise((r) => setTimeout(r, 80));
+            }
+        }
+        throw new Error(`Timed out waiting for test nginx on 127.0.0.1:${port}`);
+    };
+
+    const portReal = await reservePort();
+    const portSim = await reservePort();
+    let procReal = null;
+    let procSim = null;
+
+    try {
+        const baseConf = fs.readFileSync(path.join(tempNginxDir, 'conf', 'nginx.conf'), 'utf8')
+            .replace('server 127.0.0.1:5000;', `server 127.0.0.1:${backendPort};`)
+            .replace('listen       80 default_server;', `listen       127.0.0.1:${portReal} default_server;`)
+            + '\ndaemon off;\nmaster_process off;\n';
+
+        const simGuard = fs.readFileSync(path.join(tempNginxDir, 'conf', 'public-http-guard.conf'), 'utf8')
+            .replace('geo $remote_addr $plaintext_ok', 'geo $http_x_sim_ip $plaintext_ok');
+
+        fs.writeFileSync(path.join(tempNginxDir, 'conf', 'nginx-real.conf'), baseConf, 'utf8');
+        fs.writeFileSync(path.join(tempNginxDir, 'conf', 'sim-guard.conf'), simGuard, 'utf8');
+        fs.writeFileSync(
+            path.join(tempNginxDir, 'conf', 'nginx-sim.conf'),
+            baseConf
+                .replace('include public-http-guard.conf;', 'include sim-guard.conf;')
+                .replace(`127.0.0.1:${portReal}`, `127.0.0.1:${portSim}`),
+            'utf8'
+        );
+
+        // 1. Unmodified public-http-guard.conf + public-http-redirect.conf for loopback 127.0.0.1
+        procReal = spawn(workspaceNginxExe, ['-p', tempNginxDir, '-c', 'conf/nginx-real.conf'], {stdio: 'ignore'});
+        await waitReady(portReal);
+        const localApi = await httpRequest(portReal, '/api/version');
+        assert.equal(localApi.status, 200);
+        const localAcme = await httpRequest(portReal, `/.well-known/acme-challenge/${tokenName}`);
+        assert.equal(localAcme.status, 200);
+        assert.equal(localAcme.body, tokenValue);
+        await stopProc(procReal);
+        procReal = null;
+
+        // 2. Simulated public IP vs LAN IP through the exact geo/map/redirect rules
+        procSim = spawn(workspaceNginxExe, ['-p', tempNginxDir, '-c', 'conf/nginx-sim.conf'], {stdio: 'ignore'});
+        await waitReady(portSim);
+
+        const lanApi = await httpRequest(portSim, '/api/version', {'X-Sim-Ip': '192.168.3.9', Host: '192.168.3.9'});
+        assert.equal(lanApi.status, 200);
+
+        const pubAcme = await httpRequest(portSim, `/.well-known/acme-challenge/${tokenName}`, {
+            'X-Sim-Ip': '223.5.5.5',
+            Host: '47.100.194.111'
+        });
+        assert.equal(pubAcme.status, 200);
+        assert.equal(pubAcme.body, tokenValue);
+
+        const pubGet = await httpRequest(portSim, '/apps?tab=1', {
+            'X-Sim-Ip': '223.5.5.5',
+            Host: '47.100.194.111'
+        });
+        assert.equal(pubGet.status, 308);
+        assert.equal(pubGet.location, 'https://47.100.194.111/apps?tab=1');
+
+        const pubPost = await httpRequest(
+            portSim,
+            '/api/stats/report',
+            {'X-Sim-Ip': '223.5.5.5', Host: '47.100.194.111'},
+            'POST',
+            JSON.stringify({appId: 'demo', deviceId: '12345678', platform: 'android'})
+        );
+        assert.equal(pubPost.status, 308);
+        assert.equal(pubPost.location, 'https://47.100.194.111/api/stats/report');
+
+        const pubTraversal = await httpRequest(portSim, '/.well-known/acme-challenge/../../apps', {
+            'X-Sim-Ip': '223.5.5.5',
+            Host: '47.100.194.111'
+        });
+        assert.equal(pubTraversal.status, 308);
+        assert.equal(pubTraversal.location, 'https://47.100.194.111/.well-known/acme-challenge/../../apps');
+    } finally {
+        await stopProc(procReal);
+        await stopProc(procSim);
+        backend.close();
+    }
 });

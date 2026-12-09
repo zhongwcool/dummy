@@ -320,6 +320,17 @@ function Ensure-FirewallRule {
     }
 }
 
+function Remove-FirewallRule {
+    param([string]$RuleName)
+    $null = & netsh advfirewall firewall show rule name="$RuleName" 2>&1
+    if ($LASTEXITCODE -eq 0) {
+        $null = & netsh advfirewall firewall delete rule name="$RuleName" 2>&1
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host "  Removed Windows Firewall rule: $RuleName." -ForegroundColor Cyan
+        }
+    }
+}
+
 function Show-NativeStatus {
     param([int]$AppPort, [hashtable]$EnvMap)
     Write-Host '=== Dummy Windows Native Status ===' -ForegroundColor Cyan
@@ -626,7 +637,7 @@ try {
             -Argument 'app.js' `
             -WorkingDirectory $RepoRoot
         Start-ScheduledTask -TaskName $NodeTaskName
-        Ensure-FirewallRule -RuleName "Dummy Node (TCP-In $appPort)" -Port $appPort
+        Remove-FirewallRule -RuleName "Dummy Node (TCP-In $appPort)"
         Ensure-FirewallRule -RuleName 'Dummy Web HTTP (TCP-In 80)' -Port 80
         Ensure-FirewallRule -RuleName 'Dummy Web HTTPS (TCP-In 443)' -Port 443
         Write-Host "  Registered & started boot-persistent task '$NodeTaskName' (SYSTEM, hidden)." -ForegroundColor Green
