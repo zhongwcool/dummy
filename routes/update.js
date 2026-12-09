@@ -116,9 +116,9 @@ const readApkInfo = async (filePath) => {
  * @desc    获取全部应用及其版本
  * @access  Public
  */
-router.get('/apps', (req, res) => {
+router.get('/apps', async (req, res) => {
     try {
-        res.json({apps: appsDb.listApps()});
+        res.json({apps: await appsDb.listApps()});
     } catch (error) {
         console.error('读取应用列表失败:', error);
         res.status(500).json({error: '读取应用列表失败'});
@@ -130,7 +130,7 @@ router.get('/apps', (req, res) => {
  * @desc    根据客户端包名获取最新版本信息
  * @access  Public
  */
-router.get('/check', (req, res) => {
+router.get('/check', async (req, res) => {
     const {packageName} = req.query;
     if (!packageName) {
         return res.status(400).json({
@@ -140,7 +140,7 @@ router.get('/check', (req, res) => {
     }
 
     try {
-        const latest = appsDb.getLatestVersion(String(packageName));
+        const latest = await appsDb.getLatestVersion(String(packageName));
         if (!latest) {
             return res.status(400).json({
                 error: '无效的包名',
@@ -159,18 +159,18 @@ router.get('/check', (req, res) => {
  * @desc    获取指定应用或全部应用的版本历史
  * @access  Public
  */
-router.get('/history', (req, res) => {
+router.get('/history', async (req, res) => {
     const {packageName} = req.query;
 
     try {
         if (packageName) {
-            const app = appsDb.getApp(String(packageName));
+            const app = await appsDb.getApp(String(packageName));
             if (!app) {
                 return res.status(404).json({error: '未找到该应用'});
             }
             return res.json(app);
         }
-        res.json({apps: appsDb.listApps()});
+        res.json({apps: await appsDb.listApps()});
     } catch (error) {
         console.error('读取版本历史失败:', error);
         res.status(500).json({error: '读取版本历史失败'});
@@ -182,19 +182,19 @@ router.get('/history', (req, res) => {
  * @desc    获取指定应用的最新版本；仅一个应用时可省略包名
  * @access  Public
  */
-router.get('/', (req, res) => {
+router.get('/', async (req, res) => {
     const {packageName} = req.query;
 
     try {
         if (packageName) {
-            const latest = appsDb.getLatestVersion(String(packageName));
+            const latest = await appsDb.getLatestVersion(String(packageName));
             if (!latest) {
                 return res.status(404).json({error: '未找到该应用'});
             }
             return res.json({hasUpdate: true, ...latest});
         }
 
-        const latests = appsDb.listLatestVersions();
+        const latests = await appsDb.listLatestVersions();
         if (latests.length === 1) {
             return res.json({hasUpdate: true, ...latests[0]});
         }
@@ -276,7 +276,7 @@ router.post('/upload', verifyToken, checkRole(OPERATOR_ROLES), upload.single('ap
 
         let result;
         try {
-            result = appsDb.upsertVersion({
+            result = await appsDb.upsertVersion({
                 packageName: apkInfo.packageName,
                 appName,
                 version: {
@@ -318,28 +318,28 @@ router.post('/upload', verifyToken, checkRole(OPERATOR_ROLES), upload.single('ap
  * @access  Private
  */
 router.post('/:packageName/assets', verifyToken, checkRole(OPERATOR_ROLES), (req, res) => {
-    assetUpload.single('image')(req, res, (err) => {
-        if (err instanceof multer.MulterError) {
-            if (err.code === 'LIMIT_FILE_SIZE') {
-                return res.status(400).json({error: '图片大小不能超过 1MB'});
-            }
-            return res.status(400).json({error: err.message});
-        }
-        if (err) {
-            return res.status(400).json({error: err.message});
-        }
-        if (!req.file) {
-            return res.status(400).json({error: '请上传图片文件'});
-        }
-
-        const kind = String(req.body.kind || '').toLowerCase();
-        if (!ASSET_KINDS.has(kind)) {
-            safeUnlink(req.file.path);
-            return res.status(400).json({error: '素材类型无效，请使用 logo 或 banner'});
-        }
-
+    assetUpload.single('image')(req, res, async (err) => {
         try {
-            const app = appsDb.getApp(req.params.packageName);
+            if (err instanceof multer.MulterError) {
+                if (err.code === 'LIMIT_FILE_SIZE') {
+                    return res.status(400).json({error: '图片大小不能超过 1MB'});
+                }
+                return res.status(400).json({error: err.message});
+            }
+            if (err) {
+                return res.status(400).json({error: err.message});
+            }
+            if (!req.file) {
+                return res.status(400).json({error: '请上传图片文件'});
+            }
+
+            const kind = String(req.body.kind || '').toLowerCase();
+            if (!ASSET_KINDS.has(kind)) {
+                safeUnlink(req.file.path);
+                return res.status(400).json({error: '素材类型无效，请使用 logo 或 banner'});
+            }
+
+            const app = await appsDb.getApp(req.params.packageName);
             if (!app) {
                 safeUnlink(req.file.path);
                 return res.status(404).json({error: '未找到指定应用'});
@@ -347,7 +347,7 @@ router.post('/:packageName/assets', verifyToken, checkRole(OPERATOR_ROLES), (req
 
             const previousUrl = app.assets[kind];
             const imageUrl = assetPublicUrl(req.file.filename);
-            const assets = appsDb.setAsset(req.params.packageName, kind, imageUrl);
+            const assets = await appsDb.setAsset(req.params.packageName, kind, imageUrl);
             if (!assets) {
                 safeUnlink(req.file.path);
                 return res.status(404).json({error: '未找到指定应用'});
@@ -359,7 +359,9 @@ router.post('/:packageName/assets', verifyToken, checkRole(OPERATOR_ROLES), (req
                 assets
             });
         } catch (error) {
-            safeUnlink(req.file.path);
+            if (req.file) {
+                safeUnlink(req.file.path);
+            }
             console.error('保存应用素材失败:', error);
             return res.status(500).json({error: '保存素材信息失败'});
         }
@@ -371,20 +373,20 @@ router.post('/:packageName/assets', verifyToken, checkRole(OPERATOR_ROLES), (req
  * @desc    删除应用 Logo / Banner
  * @access  Private
  */
-router.delete('/:packageName/assets', verifyToken, checkRole(OPERATOR_ROLES), (req, res) => {
+router.delete('/:packageName/assets', verifyToken, checkRole(OPERATOR_ROLES), async (req, res) => {
     try {
         const kind = String(req.query.kind || '').toLowerCase();
         if (!ASSET_KINDS.has(kind)) {
             return res.status(400).json({error: '素材类型无效，请使用 logo 或 banner'});
         }
 
-        const app = appsDb.getApp(req.params.packageName);
+        const app = await appsDb.getApp(req.params.packageName);
         if (!app) {
             return res.status(404).json({error: '未找到指定应用'});
         }
 
         const previousUrl = app.assets[kind];
-        const assets = appsDb.setAsset(req.params.packageName, kind, '');
+        const assets = await appsDb.setAsset(req.params.packageName, kind, '');
         if (!assets) {
             return res.status(404).json({error: '未找到指定应用'});
         }
@@ -405,7 +407,7 @@ router.delete('/:packageName/assets', verifyToken, checkRole(OPERATOR_ROLES), (r
  * @desc    删除指定应用的指定版本
  * @access  Private
  */
-router.delete('/:packageName/:versionCode', verifyToken, checkRole(OPERATOR_ROLES), (req, res) => {
+router.delete('/:packageName/:versionCode', verifyToken, checkRole(OPERATOR_ROLES), async (req, res) => {
     try {
         const {packageName, versionCode} = req.params;
         const targetVersionCode = parseInt(versionCode, 10);
@@ -413,11 +415,11 @@ router.delete('/:packageName/:versionCode', verifyToken, checkRole(OPERATOR_ROLE
             return res.status(400).json({error: '无效的版本号'});
         }
 
-        if (!appsDb.getApp(packageName)) {
+        if (!await appsDb.getApp(packageName)) {
             return res.status(404).json({error: '未找到指定应用'});
         }
 
-        const result = appsDb.deleteVersion(packageName, targetVersionCode);
+        const result = await appsDb.deleteVersion(packageName, targetVersionCode);
         if (!result) {
             return res.status(404).json({error: '未找到指定版本'});
         }

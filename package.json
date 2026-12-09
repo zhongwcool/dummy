@@ -5,6 +5,9 @@
   "scripts": {
     "build:client": "esbuild src/client/auth-client.mjs --bundle --format=iife --platform=browser --target=es2020 --minify --outfile=public/js/auth-client.js",
     "test": "node --test --test-force-exit tests/auth.test.js",
+    "test:pg": "node --test --test-force-exit tests/pg-business.test.js",
+    "db:migrate": "node scripts/migrate-sqlite-to-pg.js",
+    "db:verify": "node scripts/migrate-sqlite-to-pg.js --verify",
     "start": "node app.js",
     "https:setup": "node scripts/setup-ip-https.js",
     "https:status": "node scripts/setup-ip-https.js --status",

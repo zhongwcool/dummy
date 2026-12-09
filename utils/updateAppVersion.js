@@ -1,9 +1,11 @@
 /**
- * 应用版本更新工具（直接写入 data/app.db）
+ * 应用版本更新工具（写入 PostgreSQL apps / app_versions）
  * 用法: node utils/updateAppVersion.js <包名> <版本名> <版本号> <更新内容> <下载链接> [true/false]
  */
-
+require('dotenv').config();
 const appsDb = require('./appsDb');
+const {initBusinessDb} = require('./db');
+const {closeAuthPool} = require('../lib/auth');
 
 const args = process.argv.slice(2);
 if (args.length < 5) {
@@ -14,7 +16,7 @@ if (args.length < 5) {
 
 const packageName = args[0];
 const versionName = args[1];
-const versionCode = parseInt(args[2]);
+const versionCode = parseInt(args[2], 10);
 const updateDescription = args[3];
 const downloadUrl = args[4];
 const forceUpdate = args[5] === 'true';
@@ -24,14 +26,16 @@ if (isNaN(versionCode) || versionCode <= 0) {
     process.exit(1);
 }
 
-try {
-    const currentLatest = appsDb.getLatestVersion(packageName);
+async function main() {
+    await initBusinessDb();
+    const currentLatest = await appsDb.getLatestVersion(packageName);
     if (currentLatest && versionCode <= currentLatest.versionCode) {
         console.error(`错误: 新版本号(${versionCode})必须大于当前版本号(${currentLatest.versionCode})`);
-        process.exit(1);
+        process.exitCode = 1;
+        return;
     }
 
-    appsDb.upsertVersion({
+    await appsDb.upsertVersion({
         packageName,
         version: {
             versionName,
@@ -48,7 +52,11 @@ try {
     console.log(`版本号: ${versionCode}`);
     console.log(`强制更新: ${forceUpdate}`);
     console.log(`更新描述: ${updateDescription}`);
-} catch (error) {
-    console.error('保存版本数据失败:', error);
-    process.exit(1);
 }
+
+main()
+    .catch((error) => {
+        console.error('保存版本数据失败:', error);
+        process.exitCode = 1;
+    })
+    .finally(() => closeAuthPool());

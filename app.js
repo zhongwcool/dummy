@@ -9,6 +9,7 @@ const statsDb = require('./utils/statsDb');
 const serviceVersion = require('./utils/serviceVersion');
 const ipHttps = require('./utils/ipHttps');
 const {initAuth, getAuthNodeHandler, getTrustedOrigins, isPrivateOrLoopbackOrigin} = require('./lib/auth');
+const {initBusinessDb} = require('./utils/db');
 
 // 中间件
 app.set('trust proxy', true);
@@ -179,9 +180,9 @@ function scheduleStatsMaintenance() {
     if (statsMaintenanceTimer) {
         return;
     }
-    const run = () => {
+    const run = async () => {
         try {
-            statsDb.runMaintenance();
+            await statsDb.runMaintenance();
         } catch (error) {
             console.error('统计维护任务失败:', error);
         }
@@ -224,6 +225,7 @@ function scheduleIpHttpsMaintenance() {
 
 async function startServer(listenPort = PORT, options = {}) {
     await initAuth();
+    await initBusinessDb();
     return new Promise((resolve, reject) => {
         const server = app.listen(listenPort, LISTEN_HOST, () => {
             if (options.enableStatsMaintenance !== false) {

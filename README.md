@@ -50,7 +50,7 @@ docker compose up -d
 ```
 
 ```powershell
-# PostgreSQL 备份，输出到 ./backups/，默认保留 14 天
+# PostgreSQL 备份（账号、会话、应用版本、统计、文档元信息），输出到 ./backups/，默认保留 14 天
 .\deploy\backup-pg.ps1
 ```
 
@@ -124,7 +124,7 @@ node app.js
 .\deploy\deploy-win-native.ps1 -Action uninstall
 ```
 ```powershell
-# PostgreSQL 备份，输出到 ./backups/，默认保留 14 天
+# PostgreSQL 备份（账号、会话、应用版本、统计、文档元信息），输出到 ./backups/，默认保留 14 天
 .\deploy\backup-pg-native.ps1
 ```
 
@@ -137,7 +137,8 @@ node app.js
 
 ### 首次运行
 
-准备 `.env` 并安装依赖。首次启动会建表，并把旧的 `data/app.db` 用户迁入 PostgreSQL。
+准备 `.env` 并安装依赖。首次启动会在 PostgreSQL 中建好认证表和业务表，并把旧 `data/app.db` 里的账号和业务数据迁入同一个库。SQLite
+文件原样保留，确认稳定后再自行归档。
 
 ```powershell
 Copy-Item .env.example .env   # 已有 .env 则跳过，并让 DATABASE_URL 与 POSTGRES_PASSWORD 一致
@@ -181,3 +182,4 @@ sudo nginx -p deploy/nginx
 - [多端登录与 Passkey](docs/multi-client-auth.md)
 - [客户端统计上报](docs/client-stats.md)
 - [开发与环境变量](docs/development.md)
+- [Next.js + Drizzle 演进方案（Phase 2）](docs/nextjs-migration-plan.md)

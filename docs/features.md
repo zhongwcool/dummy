@@ -33,7 +33,7 @@
 
 管理页：`/admin/stats`（需登录）。
 
-数据在 `data/app.db`，表结构见 [storage.md](storage.md)。已登录按 `appId + account` 一行，未登录按 `deviceId`
+数据在 PostgreSQL，表结构见 [storage.md](storage.md)。已登录按 `appId + account` 一行，未登录按 `deviceId`
 一行。打开次数按自然日写入；心跳（`event=heartbeat`）不计次。明细里可以把 IP 或账号加入排除名单，命中后不再计入日活、打开次数和趋势，列表仍显示。
 
 管理接口需 `user` 或 `admin`：

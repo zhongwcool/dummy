@@ -178,7 +178,7 @@ function parseExclusionInput(req, res) {
  * @desc    客户端上报设备最后状态（冷启动计打开次数，心跳只刷新在线）
  * @access  Public
  */
-router.post('/report', limitReportBody, rateLimitReport, (req, res) => {
+router.post('/report', limitReportBody, rateLimitReport, async (req, res) => {
     try {
         const body = req.body || {};
         const appId = clip(body.appId, 128);
@@ -254,7 +254,7 @@ router.post('/report', limitReportBody, rateLimitReport, (req, res) => {
             payload.channel = clip(body.channel, 32);
         }
 
-        statsDb.upsertReport(payload);
+        await statsDb.upsertReport(payload);
 
         return res.json({success: true});
     } catch (error) {
@@ -271,11 +271,11 @@ router.post('/report', limitReportBody, rateLimitReport, (req, res) => {
  * @desc    产品列表及活跃概览
  * @access  Private (admin, user)
  */
-router.get('/products', verifyToken, checkRole(OPERATOR_ROLES), (req, res) => {
+router.get('/products', verifyToken, checkRole(OPERATOR_ROLES), async (req, res) => {
     try {
         res.json({
             success: true,
-            products: statsDb.listProducts()
+            products: await statsDb.listProducts()
         });
     } catch (error) {
         console.error('获取统计产品列表失败:', error);
@@ -291,7 +291,7 @@ router.get('/products', verifyToken, checkRole(OPERATOR_ROLES), (req, res) => {
  * @desc    单产品概览
  * @access  Private (admin, user)
  */
-router.get('/:appId/summary', verifyToken, checkRole(OPERATOR_ROLES), (req, res) => {
+router.get('/:appId/summary', verifyToken, checkRole(OPERATOR_ROLES), async (req, res) => {
     try {
         const appId = requireAppId(req, res);
         if (!appId) {
@@ -302,7 +302,7 @@ router.get('/:appId/summary', verifyToken, checkRole(OPERATOR_ROLES), (req, res)
             return;
         }
 
-        const summary = statsDb.getSummary(appId, platform);
+        const summary = await statsDb.getSummary(appId, platform);
         if (!summary) {
             return res.status(404).json({
                 success: false,
@@ -324,7 +324,7 @@ router.get('/:appId/summary', verifyToken, checkRole(OPERATOR_ROLES), (req, res)
  * @desc    单设备每日打开次数
  * @access  Private (admin, user)
  */
-router.get('/:appId/devices/:deviceId/daily', verifyToken, checkRole(OPERATOR_ROLES), (req, res) => {
+router.get('/:appId/devices/:deviceId/daily', verifyToken, checkRole(OPERATOR_ROLES), async (req, res) => {
     try {
         const appId = requireAppId(req, res);
         if (!appId) {
@@ -335,7 +335,7 @@ router.get('/:appId/devices/:deviceId/daily', verifyToken, checkRole(OPERATOR_RO
             return;
         }
 
-        const daily = statsDb.getDeviceDaily(appId, deviceId, req.query.days);
+        const daily = await statsDb.getDeviceDaily(appId, deviceId, req.query.days);
         if (!daily) {
             return res.status(404).json({
                 success: false,
@@ -357,7 +357,7 @@ router.get('/:appId/devices/:deviceId/daily', verifyToken, checkRole(OPERATOR_RO
  * @desc    明细分页（按设备各一行）
  * @access  Private (admin, user)
  */
-router.get('/:appId/devices', verifyToken, checkRole(OPERATOR_ROLES), (req, res) => {
+router.get('/:appId/devices', verifyToken, checkRole(OPERATOR_ROLES), async (req, res) => {
     try {
         const appId = requireAppId(req, res);
         if (!appId) {
@@ -368,7 +368,7 @@ router.get('/:appId/devices', verifyToken, checkRole(OPERATOR_ROLES), (req, res)
             return;
         }
 
-        const result = statsDb.listDevices({
+        const result = await statsDb.listDevices({
             appId,
             platform,
             version: clip(req.query.version, 64),
@@ -397,13 +397,13 @@ router.get('/:appId/devices', verifyToken, checkRole(OPERATOR_ROLES), (req, res)
  * @desc    排除名单（IP / 账号不计入活跃与打开次数）
  * @access  Private (admin, user)
  */
-router.get('/:appId/exclusions', verifyToken, checkRole(OPERATOR_ROLES), (req, res) => {
+router.get('/:appId/exclusions', verifyToken, checkRole(OPERATOR_ROLES), async (req, res) => {
     try {
         const appId = requireAppId(req, res);
         if (!appId) {
             return;
         }
-        const exclusions = statsDb.listExclusions(appId);
+        const exclusions = await statsDb.listExclusions(appId);
         if (!exclusions) {
             return res.status(404).json({
                 success: false,
@@ -425,7 +425,7 @@ router.get('/:appId/exclusions', verifyToken, checkRole(OPERATOR_ROLES), (req, r
  * @desc    将 IP 或账号加入排除名单
  * @access  Private (admin, user)
  */
-router.post('/:appId/exclusions', verifyToken, checkRole(OPERATOR_ROLES), (req, res) => {
+router.post('/:appId/exclusions', verifyToken, checkRole(OPERATOR_ROLES), async (req, res) => {
     try {
         const appId = requireAppId(req, res);
         if (!appId) {
@@ -435,7 +435,7 @@ router.post('/:appId/exclusions', verifyToken, checkRole(OPERATOR_ROLES), (req, 
         if (!parsed) {
             return;
         }
-        const result = statsDb.addExclusion(appId, parsed.kind, parsed.value);
+        const result = await statsDb.addExclusion(appId, parsed.kind, parsed.value);
         if (!result) {
             return res.status(404).json({
                 success: false,
@@ -463,7 +463,7 @@ router.post('/:appId/exclusions', verifyToken, checkRole(OPERATOR_ROLES), (req, 
  * @desc    从排除名单移除 IP 或账号
  * @access  Private (admin, user)
  */
-router.delete('/:appId/exclusions', verifyToken, checkRole(OPERATOR_ROLES), (req, res) => {
+router.delete('/:appId/exclusions', verifyToken, checkRole(OPERATOR_ROLES), async (req, res) => {
     try {
         const appId = requireAppId(req, res);
         if (!appId) {
@@ -473,7 +473,7 @@ router.delete('/:appId/exclusions', verifyToken, checkRole(OPERATOR_ROLES), (req
         if (!parsed) {
             return;
         }
-        const result = statsDb.removeExclusion(appId, parsed.kind, parsed.value);
+        const result = await statsDb.removeExclusion(appId, parsed.kind, parsed.value);
         if (!result) {
             return res.status(404).json({
                 success: false,
@@ -501,7 +501,7 @@ router.delete('/:appId/exclusions', verifyToken, checkRole(OPERATOR_ROLES), (req
  * @desc    日活与打开次数趋势
  * @access  Private (admin, user)
  */
-router.get('/:appId/trend', verifyToken, checkRole(OPERATOR_ROLES), (req, res) => {
+router.get('/:appId/trend', verifyToken, checkRole(OPERATOR_ROLES), async (req, res) => {
     try {
         const appId = requireAppId(req, res);
         if (!appId) {
@@ -512,7 +512,7 @@ router.get('/:appId/trend', verifyToken, checkRole(OPERATOR_ROLES), (req, res) =
             return;
         }
 
-        const trend = statsDb.getTrend(appId, req.query.days, platform);
+        const trend = await statsDb.getTrend(appId, req.query.days, platform);
         if (!trend) {
             return res.status(404).json({
                 success: false,
@@ -534,7 +534,7 @@ router.get('/:appId/trend', verifyToken, checkRole(OPERATOR_ROLES), (req, res) =
  * @desc    修改产品显示名
  * @access  Private (admin, user)
  */
-router.put('/:appId', verifyToken, checkRole(OPERATOR_ROLES), (req, res) => {
+router.put('/:appId', verifyToken, checkRole(OPERATOR_ROLES), async (req, res) => {
     try {
         const appId = requireAppId(req, res);
         if (!appId) {
@@ -547,7 +547,7 @@ router.put('/:appId', verifyToken, checkRole(OPERATOR_ROLES), (req, res) => {
                 message: '请提供显示名'
             });
         }
-        if (!statsDb.renameProduct(appId, appName)) {
+        if (!await statsDb.renameProduct(appId, appName)) {
             return res.status(404).json({
                 success: false,
                 message: '未找到该产品'
@@ -568,13 +568,13 @@ router.put('/:appId', verifyToken, checkRole(OPERATOR_ROLES), (req, res) => {
  * @desc    删除产品及全部统计数据
  * @access  Private (admin, user)
  */
-router.delete('/:appId', verifyToken, checkRole(OPERATOR_ROLES), confirmPassword, (req, res) => {
+router.delete('/:appId', verifyToken, checkRole(OPERATOR_ROLES), confirmPassword, async (req, res) => {
     try {
         const appId = requireAppId(req, res);
         if (!appId) {
             return;
         }
-        if (!statsDb.deleteProduct(appId)) {
+        if (!await statsDb.deleteProduct(appId)) {
             return res.status(404).json({
                 success: false,
                 message: '未找到该产品'

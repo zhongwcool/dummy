@@ -5,7 +5,7 @@
  *   { appName, packageName, latest, history: [], assets: { logo, banner } }
  * latest 为 version_code 最大的版本，history 为其余版本按 version_code 倒序。
  */
-const {getDb, withTransaction, nowIso, todayDate} = require('./db');
+const {query, withTransaction, nowIso, todayDate} = require('./db');
 
 const ASSET_KINDS = ['logo', 'banner'];
 
@@ -29,20 +29,24 @@ function appNameFromPackage(packageName, fallback) {
     return parts[parts.length - 1] || packageName || 'app';
 }
 
+function asBoolean(value) {
+    return value === true || value === 1 || value === '1' || value === 't' || value === 'true';
+}
+
 function versionToJson(row, {history = false} = {}) {
     if (!row) {
         return {};
     }
     const json = {
         versionName: row.version_name,
-        versionCode: row.version_code,
+        versionCode: row.version_code == null ? null : Number(row.version_code),
         packageName: row.app_id,
         updateDescription: row.update_description,
         downloadUrl: row.download_url,
-        forceUpdate: Boolean(row.force_update)
+        forceUpdate: asBoolean(row.force_update)
     };
     if (row.file_size != null) {
-        json.fileSize = row.file_size;
+        json.fileSize = Number(row.file_size);
     }
     if (row.md5) {
         json.md5 = row.md5;
@@ -63,27 +67,36 @@ function assetsOf(row) {
     };
 }
 
-function selectAppRow(conn, packageName) {
-    return conn.prepare(
-        'SELECT app_id, app_name, logo, banner, created_at FROM apps WHERE app_id = ?'
-    ).get(packageName) || null;
+async function rowsOf(text, params, conn) {
+    const result = conn ? await conn.query(text, params) : await query(text, params);
+    return result.rows;
 }
 
-function selectVersionRows(conn, packageName) {
-    return conn.prepare(`
+async function selectAppRow(packageName, conn) {
+    const rows = await rowsOf(
+        'SELECT app_id, app_name, logo, banner, created_at FROM apps WHERE app_id = $1',
+        [packageName],
+        conn
+    );
+    return rows[0] || null;
+}
+
+async function selectVersionRows(packageName, conn) {
+    return rowsOf(`
         SELECT ${VERSION_COLUMNS}
         FROM app_versions
-        WHERE app_id = ?
+        WHERE app_id = $1
         ORDER BY version_code DESC
-    `).all(packageName);
+    `, [packageName], conn);
 }
 
-function selectVersionRow(conn, packageName, versionCode) {
-    return conn.prepare(`
+async function selectVersionRow(packageName, versionCode, conn) {
+    const rows = await rowsOf(`
         SELECT ${VERSION_COLUMNS}
         FROM app_versions
-        WHERE app_id = ? AND version_code = ?
-    `).get(packageName, versionCode) || null;
+        WHERE app_id = $1 AND version_code = $2
+    `, [packageName, versionCode], conn);
+    return rows[0] || null;
 }
 
 function buildApp(appRow, versionRows) {
@@ -98,19 +111,18 @@ function buildApp(appRow, versionRows) {
 }
 
 /** 所有至少有一个版本的应用。 */
-function listApps() {
-    const conn = getDb();
-    const appRows = conn.prepare(`
+async function listApps() {
+    const appRows = await rowsOf(`
         SELECT a.app_id, a.app_name, a.logo, a.banner, a.created_at
         FROM apps a
         WHERE EXISTS (SELECT 1 FROM app_versions v WHERE v.app_id = a.app_id)
         ORDER BY a.created_at ASC, a.app_id ASC
-    `).all();
-    const versionRows = conn.prepare(`
+    `);
+    const versionRows = await rowsOf(`
         SELECT ${VERSION_COLUMNS}
         FROM app_versions
         ORDER BY app_id ASC, version_code DESC
-    `).all();
+    `);
 
     const grouped = new Map();
     for (const row of versionRows) {
@@ -123,37 +135,37 @@ function listApps() {
 }
 
 /** 单个应用（没有版本时 latest 为 {}、history 为 []）；不存在返回 null。 */
-function getApp(packageName) {
-    const conn = getDb();
-    const appRow = selectAppRow(conn, packageName);
+async function getApp(packageName) {
+    const appRow = await selectAppRow(packageName);
     if (!appRow) {
         return null;
     }
-    return buildApp(appRow, selectVersionRows(conn, packageName));
+    return buildApp(appRow, await selectVersionRows(packageName));
 }
 
 /** 最新版本；应用不存在或没有版本时返回 null。 */
-function getLatestVersion(packageName) {
-    const row = getDb().prepare(`
+async function getLatestVersion(packageName) {
+    const rows = await rowsOf(`
         SELECT ${VERSION_COLUMNS}
         FROM app_versions
-        WHERE app_id = ?
+        WHERE app_id = $1
         ORDER BY version_code DESC
         LIMIT 1
-    `).get(packageName);
-    return row ? versionToJson(row) : null;
+    `, [packageName]);
+    return rows[0] ? versionToJson(rows[0]) : null;
 }
 
 /** 所有有版本的应用的最新版本列表。 */
-function listLatestVersions() {
-    return getDb().prepare(`
+async function listLatestVersions() {
+    const rows = await rowsOf(`
         SELECT ${VERSION_COLUMNS}
         FROM app_versions v
         WHERE version_code = (
             SELECT MAX(version_code) FROM app_versions WHERE app_id = v.app_id
         )
         ORDER BY app_id ASC
-    `).all().map((row) => versionToJson(row));
+    `);
+    return rows.map((row) => versionToJson(row));
 }
 
 /**
@@ -163,8 +175,7 @@ function listLatestVersions() {
  *          fileSize?:number|null, md5?:string|null, uploadDate?:string}}} input
  * @returns {{appName:string, version:object, replaced:object|null}} replaced 为被覆盖的同版本号旧记录
  */
-function upsertVersion(input) {
-    const conn = getDb();
+async function upsertVersion(input) {
     const packageName = String(input.packageName || '').trim();
     const version = input.version || {};
     const versionCode = parseInt(version.versionCode, 10);
@@ -175,47 +186,49 @@ function upsertVersion(input) {
         throw new Error('versionCode 必须是整数');
     }
 
-    return withTransaction(conn, () => {
+    return withTransaction(async (client) => {
         const now = nowIso();
-        const explicitName = input.appName && String(input.appName).trim() ? String(input.appName).trim() : null;
-        conn.prepare(`
+        const explicitName = input.appName && String(input.appName).trim()
+            ? String(input.appName).trim()
+            : null;
+        await client.query(`
             INSERT INTO apps (app_id, app_name, created_at)
-            VALUES (?, ?, ?)
-            ON CONFLICT(app_id) DO UPDATE SET
-                app_name = COALESCE(?, apps.app_name)
-        `).run(packageName, explicitName || appNameFromPackage(packageName), now, explicitName);
+            VALUES ($1, $2, $3) ON CONFLICT (app_id) DO
+            UPDATE SET
+                app_name = COALESCE ($4, apps.app_name)
+        `, [packageName, explicitName || appNameFromPackage(packageName), now, explicitName]);
 
-        const previous = selectVersionRow(conn, packageName, versionCode);
-        conn.prepare(`
+        const previous = await selectVersionRow(packageName, versionCode, client);
+        await client.query(`
             INSERT INTO app_versions (
                 app_id, version_code, version_name, update_description, download_url,
                 force_update, file_size, md5, upload_date, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(app_id, version_code) DO UPDATE SET
-                version_name = excluded.version_name,
-                update_description = excluded.update_description,
-                download_url = excluded.download_url,
-                force_update = excluded.force_update,
-                file_size = excluded.file_size,
-                md5 = excluded.md5,
-                upload_date = excluded.upload_date
-        `).run(
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+            ON CONFLICT (app_id, version_code) DO UPDATE SET
+                version_name = EXCLUDED.version_name,
+                update_description = EXCLUDED.update_description,
+                download_url = EXCLUDED.download_url,
+                force_update = EXCLUDED.force_update,
+                file_size = EXCLUDED.file_size,
+                md5 = EXCLUDED.md5,
+                upload_date = EXCLUDED.upload_date
+        `, [
             packageName,
             versionCode,
             String(version.versionName || ''),
             String(version.updateDescription || ''),
             String(version.downloadUrl || ''),
-            version.forceUpdate === true || version.forceUpdate === 'true' ? 1 : 0,
+            version.forceUpdate === true || version.forceUpdate === 'true',
             version.fileSize != null ? Number(version.fileSize) : null,
             version.md5 || null,
             version.uploadDate || todayDate(),
             now
-        );
+        ]);
 
-        const appRow = selectAppRow(conn, packageName);
+        const appRow = await selectAppRow(packageName, client);
         return {
             appName: appRow.app_name || appNameFromPackage(packageName),
-            version: versionToJson(selectVersionRow(conn, packageName, versionCode)),
+            version: versionToJson(await selectVersionRow(packageName, versionCode, client)),
             replaced: previous ? versionToJson(previous) : null
         };
     });
@@ -225,16 +238,18 @@ function upsertVersion(input) {
  * 设置 logo / banner 地址（传空串表示清除）。
  * @returns 更新后的 assets，应用不存在返回 null
  */
-function setAsset(packageName, kind, url) {
+async function setAsset(packageName, kind, url) {
     if (!ASSET_KINDS.includes(kind)) {
         throw new Error(`素材类型无效: ${kind}`);
     }
-    const conn = getDb();
-    const info = conn.prepare(`UPDATE apps SET ${kind} = ? WHERE app_id = ?`).run(url || '', packageName);
-    if (!Number(info.changes)) {
+    const updated = await query(
+        `UPDATE apps SET ${kind} = $1 WHERE app_id = $2`,
+        [url || '', packageName]
+    );
+    if (!updated.rowCount) {
         return null;
     }
-    return assetsOf(selectAppRow(conn, packageName));
+    return assetsOf(await selectAppRow(packageName));
 }
 
 /**
@@ -243,34 +258,38 @@ function setAsset(packageName, kind, url) {
  * @returns {{version:object, appRemoved:boolean, removedAssets:{logo:string,banner:string}|null}|null}
  *          应用或版本不存在返回 null
  */
-function deleteVersion(packageName, versionCode) {
-    const conn = getDb();
+async function deleteVersion(packageName, versionCode) {
     const code = parseInt(versionCode, 10);
     if (!Number.isFinite(code)) {
         return null;
     }
 
-    return withTransaction(conn, () => {
-        const appRow = selectAppRow(conn, packageName);
+    return withTransaction(async (client) => {
+        const appRow = await selectAppRow(packageName, client);
         if (!appRow) {
             return null;
         }
-        const versionRow = selectVersionRow(conn, packageName, code);
+        const versionRow = await selectVersionRow(packageName, code, client);
         if (!versionRow) {
             return null;
         }
 
-        conn.prepare('DELETE FROM app_versions WHERE app_id = ? AND version_code = ?').run(packageName, code);
+        await client.query(
+            'DELETE FROM app_versions WHERE app_id = $1 AND version_code = $2',
+            [packageName, code]
+        );
 
-        const remaining = conn.prepare(
-            'SELECT COUNT(*) AS n FROM app_versions WHERE app_id = ?'
-        ).get(packageName).n;
+        const remaining = await rowsOf(
+            'SELECT COUNT(*)::int AS n FROM app_versions WHERE app_id = $1',
+            [packageName],
+            client
+        );
 
         let appRemoved = false;
         let removedAssets = null;
-        if (!remaining) {
+        if (!remaining[0].n) {
             removedAssets = assetsOf(appRow);
-            conn.prepare('DELETE FROM apps WHERE app_id = ?').run(packageName);
+            await client.query('DELETE FROM apps WHERE app_id = $1', [packageName]);
             appRemoved = true;
         }
 

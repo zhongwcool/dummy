@@ -134,7 +134,7 @@ function formatItem(req, meta) {
     };
 }
 
-router.get('/list', (req, res) => {
+router.get('/list', async (req, res) => {
     try {
         if (!fs.existsSync(mdDir)) {
             return res.json({files: []});
@@ -145,11 +145,12 @@ router.get('/list', (req, res) => {
             .map((item) => item.name);
 
         const dbMap = new Map();
-        for (const row of mdDb.getAllFiles()) {
+        for (const row of await mdDb.getAllFiles()) {
             dbMap.set(row.filename, row);
         }
 
-        const items = diskFiles.map((filename) => {
+        const items = [];
+        for (const filename of diskFiles) {
             const fullPath = path.join(mdDir, filename);
             const stat = fs.statSync(fullPath);
             let meta = dbMap.get(filename);
@@ -162,7 +163,7 @@ router.get('/list', (req, res) => {
                 } catch (_) {
                     // ignore read errors
                 }
-                meta = mdDb.upsertFile({
+                meta = await mdDb.upsertFile({
                     filename,
                     originalName: filename,
                     title,
@@ -172,23 +173,24 @@ router.get('/list', (req, res) => {
             }
 
             const uploadedMs = Date.parse(meta.uploadedAt) || stat.birthtimeMs;
-            return {
+            items.push({
                 uploadedMs,
                 item: formatItem(req, {
                     ...meta,
                     size: stat.size
                 })
-            };
-        }).sort((a, b) => b.uploadedMs - a.uploadedMs)
-            .map(({item}) => item);
+            });
+        }
+        items.sort((a, b) => b.uploadedMs - a.uploadedMs);
+        const files = items.map(({item}) => item);
 
-        return res.json({files: items});
+        return res.json({files});
     } catch (error) {
         return res.status(500).json({error: '获取 Markdown 列表失败'});
     }
 });
 
-router.get('/file/:id', (req, res) => {
+router.get('/file/:id', async (req, res) => {
     try {
         const filename = normalizeFilename(req.params.id);
         if (!filename) {
@@ -202,10 +204,10 @@ router.get('/file/:id', (req, res) => {
 
         const stat = fs.statSync(fullPath);
         const content = fs.readFileSync(fullPath, 'utf8').replace(/^\uFEFF/, '');
-        let meta = mdDb.getFile(filename);
+        let meta = await mdDb.getFile(filename);
 
         if (!meta) {
-            meta = mdDb.upsertFile({
+            meta = await mdDb.upsertFile({
                 filename,
                 originalName: filename,
                 title: extractTitle(content, filename),
@@ -227,24 +229,24 @@ router.get('/file/:id', (req, res) => {
 });
 
 router.post('/upload', (req, res) => {
-    upload.single('file')(req, res, (err) => {
-        if (err instanceof multer.MulterError) {
-            if (err.code === 'LIMIT_FILE_SIZE') {
-                return res.status(400).json({error: 'Markdown 文件大小不能超过 5MB'});
-            }
-            return res.status(400).json({error: err.message});
-        }
-
-        if (err) {
-            return res.status(400).json({error: err.message});
-        }
-
-        if (!req.file) {
-            return res.status(400).json({error: '请上传 Markdown 文件'});
-        }
-
-        const fullPath = req.file.path;
+    upload.single('file')(req, res, async (err) => {
+        const fullPath = req.file && req.file.path;
         try {
+            if (err instanceof multer.MulterError) {
+                if (err.code === 'LIMIT_FILE_SIZE') {
+                    return res.status(400).json({error: 'Markdown 文件大小不能超过 5MB'});
+                }
+                return res.status(400).json({error: err.message});
+            }
+
+            if (err) {
+                return res.status(400).json({error: err.message});
+            }
+
+            if (!req.file) {
+                return res.status(400).json({error: '请上传 Markdown 文件'});
+            }
+
             const buffer = fs.readFileSync(fullPath);
             // 简单拒绝二进制文件（含 NUL 字节）
             if (buffer.includes(0)) {
@@ -257,7 +259,7 @@ router.post('/upload', (req, res) => {
             const title = extractTitle(content, originalName);
             const uploadedAt = new Date().toISOString();
 
-            const saved = mdDb.upsertFile({
+            const saved = await mdDb.upsertFile({
                 filename: req.file.filename,
                 originalName,
                 title,
@@ -282,7 +284,7 @@ router.post('/upload', (req, res) => {
     });
 });
 
-router.delete('/:filename', verifyToken, checkRole(OPERATOR_ROLES), (req, res) => {
+router.delete('/:filename', verifyToken, checkRole(OPERATOR_ROLES), async (req, res) => {
     try {
         const filename = normalizeFilename(req.params.filename);
         if (!filename) {
@@ -291,7 +293,7 @@ router.delete('/:filename', verifyToken, checkRole(OPERATOR_ROLES), (req, res) =
 
         const fullPath = path.join(mdDir, filename);
         const existedOnDisk = fs.existsSync(fullPath);
-        const existedInDb = Boolean(mdDb.getFile(filename));
+        const existedInDb = Boolean(await mdDb.getFile(filename));
 
         if (!existedOnDisk && !existedInDb) {
             return res.status(404).json({error: 'Markdown 文档不存在'});
@@ -300,7 +302,7 @@ router.delete('/:filename', verifyToken, checkRole(OPERATOR_ROLES), (req, res) =
         if (existedOnDisk) {
             fs.unlinkSync(fullPath);
         }
-        mdDb.deleteFile(filename);
+        await mdDb.deleteFile(filename);
 
         return res.json({message: '删除成功'});
     } catch (error) {
