@@ -88,10 +88,38 @@ function Read-DotEnv {
         if ($idx -gt 0) {
             $k = $trimmed.Substring(0, $idx).Trim()
             $v = $trimmed.Substring($idx + 1).Trim()
+            if ($v.Length -ge 2 -and (($v.StartsWith('"') -and $v.EndsWith('"')) -or ($v.StartsWith("'") -and $v.EndsWith("'")))) {
+                $v = $v.Substring(1, $v.Length - 2)
+            }
             $map[$k] = $v
         }
     }
     return $map
+}
+
+function Set-DotEnvValues {
+    param(
+        [string]$Path,
+        [System.Collections.IDictionary]$Updates
+    )
+    $raw = if (Test-Path $Path) { Get-Content -Path $Path -Raw -Encoding UTF8 } else { '' }
+    if ($null -eq $raw) { $raw = '' }
+    foreach ($key in $Updates.Keys) {
+        $val = [string]$Updates[$key]
+        $escapedKey = [regex]::Escape($key)
+        $pattern = "(?m)^\s*$escapedKey\s*=.*$"
+        $replacement = "${key}=${val}"
+        if ([regex]::IsMatch($raw, $pattern)) {
+            $evaluator = [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $replacement }
+            $raw = [regex]::Replace($raw, $pattern, $evaluator)
+        } else {
+            if ($raw.Length -gt 0 -and -not $raw.EndsWith("`n")) {
+                $raw += "`r`n"
+            }
+            $raw += "${replacement}`r`n"
+        }
+    }
+    [System.IO.File]::WriteAllText($Path, $raw, (New-Object System.Text.UTF8Encoding($false)))
 }
 
 function Parse-DatabaseUrl {
@@ -417,25 +445,94 @@ try {
         $encodedPass = [System.Uri]::EscapeDataString($resolvedPgPass)
         $authSecret = New-RandomHex -ByteCount 32
         $dbUrl = "postgresql://${PgUser}:${encodedPass}@${PgHost}:${PgPort}/${PgDb}"
-        $raw = Get-Content -Path $EnvExamplePath -Raw -Encoding UTF8
-        $raw = $raw -replace '(?m)^POSTGRES_USER=.*$', "POSTGRES_USER=$PgUser"
-        $raw = $raw -replace '(?m)^POSTGRES_PASSWORD=.*$', "POSTGRES_PASSWORD=$resolvedPgPass"
-        $raw = $raw -replace '(?m)^POSTGRES_DB=.*$', "POSTGRES_DB=$PgDb"
-        $raw = $raw -replace '(?m)^PG_PORT=.*$', "PG_PORT=$PgPort"
-        $raw = $raw -replace '(?m)^DATABASE_URL=.*$', "DATABASE_URL=$dbUrl"
-        $raw = $raw -replace 'replace_with_at_least_32_random_hex_chars', $authSecret
-        [System.IO.File]::WriteAllText($EnvPath, $raw, (New-Object System.Text.UTF8Encoding($false)))
+        $templateRaw = Get-Content -Path $EnvExamplePath -Raw -Encoding UTF8
+        [System.IO.File]::WriteAllText($EnvPath, $templateRaw, (New-Object System.Text.UTF8Encoding($false)))
+        $initUpdates = [ordered]@{
+            'POSTGRES_USER'      = $PgUser
+            'POSTGRES_PASSWORD'  = $resolvedPgPass
+            'POSTGRES_DB'        = $PgDb
+            'PG_PORT'            = "$PgPort"
+            'DATABASE_URL'       = $dbUrl
+            'BETTER_AUTH_SECRET' = $authSecret
+            'JWT_SECRET'         = $authSecret
+            'AUTH_ALLOW_SIGNUP'  = 'true'
+        }
+        Set-DotEnvValues -Path $EnvPath -Updates $initUpdates
         Write-Host '  Created .env with generated BETTER_AUTH_SECRET and PostgreSQL DATABASE_URL.' -ForegroundColor Green
         Write-Host '  Tip: Update BETTER_AUTH_URL, PASSKEY_RP_ID, and CORS_ORIGINS in .env for your production domain.' -ForegroundColor Yellow
         $envMap = Read-DotEnv -Path $EnvPath
     } else {
-        Write-Host '  Using existing .env.' -ForegroundColor Gray
+        Write-Host '  Found existing .env; checking required PostgreSQL / Better Auth keys...' -ForegroundColor Gray
+        $envMap = Read-DotEnv -Path $EnvPath
+        $updates = [ordered]@{}
+
+        $rawDbUrl = ''
+        if ($envMap.ContainsKey('AUTH_DATABASE_URL') -and $envMap['AUTH_DATABASE_URL']) {
+            $rawDbUrl = $envMap['AUTH_DATABASE_URL']
+        } elseif ($envMap.ContainsKey('DATABASE_URL') -and $envMap['DATABASE_URL']) {
+            $rawDbUrl = $envMap['DATABASE_URL']
+        }
+
+        $needDbSetup = ($PSBoundParameters.ContainsKey('PgPassword') -and [bool]$PgPassword) `
+            -or (-not $rawDbUrl) `
+            -or ($rawDbUrl -match 'replace_with_') `
+            -or ($null -eq (Parse-DatabaseUrl -Url $rawDbUrl))
+
+        if ($needDbSetup) {
+            $resolvedPgPass = $PgPassword
+            if (-not $resolvedPgPass) {
+                if ([Environment]::UserInteractive) {
+                    $sec = Read-Host "Enter PostgreSQL password for user '$PgUser' on ${PgHost}:${PgPort}" -AsSecureString
+                    $resolvedPgPass = Convert-SecureStringToPlainText -SecureValue $sec
+                }
+                if (-not $resolvedPgPass) {
+                    throw 'Existing .env is missing a valid DATABASE_URL and no -PgPassword was provided. Re-run with -PgPassword "<your_postgres_password>".'
+                }
+            }
+            $encodedPass = [System.Uri]::EscapeDataString($resolvedPgPass)
+            $dbUrl = "postgresql://${PgUser}:${encodedPass}@${PgHost}:${PgPort}/${PgDb}"
+            $updates['POSTGRES_USER'] = $PgUser
+            $updates['POSTGRES_PASSWORD'] = $resolvedPgPass
+            $updates['POSTGRES_DB'] = $PgDb
+            $updates['PG_PORT'] = "$PgPort"
+            $updates['DATABASE_URL'] = $dbUrl
+            if ($envMap.ContainsKey('AUTH_DATABASE_URL')) {
+                $updates['AUTH_DATABASE_URL'] = $dbUrl
+            }
+        }
+
+        $existingAuthSecret = if ($envMap.ContainsKey('BETTER_AUTH_SECRET')) { $envMap['BETTER_AUTH_SECRET'] } else { '' }
+        $existingJwtSecret = if ($envMap.ContainsKey('JWT_SECRET')) { $envMap['JWT_SECRET'] } else { '' }
+        if ((-not $existingAuthSecret) -or ($existingAuthSecret.Length -lt 16) -or ($existingAuthSecret -match 'replace_with_')) {
+            $newSecret = New-RandomHex -ByteCount 32
+            $updates['BETTER_AUTH_SECRET'] = $newSecret
+            if ((-not $existingJwtSecret) -or ($existingJwtSecret.Length -lt 16) -or ($existingJwtSecret -match 'replace_with_')) {
+                $updates['JWT_SECRET'] = $newSecret
+            }
+        }
+
+        if (-not $envMap.ContainsKey('AUTH_ALLOW_SIGNUP')) {
+            $updates['AUTH_ALLOW_SIGNUP'] = 'true'
+        }
+
+        if ($updates.Count -gt 0) {
+            Set-DotEnvValues -Path $EnvPath -Updates $updates
+            Write-Host '  Updated existing .env with missing PostgreSQL / Better Auth settings.' -ForegroundColor Green
+            $envMap = Read-DotEnv -Path $EnvPath
+        } else {
+            Write-Host '  Existing .env is complete.' -ForegroundColor Gray
+        }
     }
 
     if ($envMap.ContainsKey('PORT') -and ($envMap['PORT'] -match '^\d+$')) {
         $appPort = [int]$envMap['PORT']
     }
-    $dbUrlValue = if ($envMap.ContainsKey('DATABASE_URL')) { $envMap['DATABASE_URL'] } else { '' }
+    $dbUrlValue = ''
+    if ($envMap.ContainsKey('AUTH_DATABASE_URL') -and $envMap['AUTH_DATABASE_URL']) {
+        $dbUrlValue = $envMap['AUTH_DATABASE_URL']
+    } elseif ($envMap.ContainsKey('DATABASE_URL') -and $envMap['DATABASE_URL']) {
+        $dbUrlValue = $envMap['DATABASE_URL']
+    }
     $dbInfo = Parse-DatabaseUrl -Url $dbUrlValue
     if (-not $dbInfo) {
         throw 'Invalid or missing DATABASE_URL in .env.'
@@ -458,7 +555,7 @@ try {
         try {
             $pingOut = & $psqlExe -h $dbInfo.Host -p $dbInfo.Port -U $dbInfo.User -d postgres -tAc 'SELECT 1' 2>&1
             if ($LASTEXITCODE -ne 0) {
-                throw "Failed to connect to PostgreSQL at $($dbInfo.Host):$($dbInfo.Port) as $($dbInfo.User): $pingOut"
+                throw "Failed to connect to PostgreSQL at $($dbInfo.Host):$($dbInfo.Port) as $($dbInfo.User): $pingOut`nTip: To update the PostgreSQL password in .env, re-run: .\deploy\deploy-win-native.ps1 -PgPassword `"<password>`""
             }
             $escapedDb = $dbInfo.Database.Replace("'", "''")
             $exists = (& $psqlExe -h $dbInfo.Host -p $dbInfo.Port -U $dbInfo.User -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '$escapedDb'" 2>&1)

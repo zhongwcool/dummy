@@ -53,10 +53,38 @@ function Read-DotEnv {
         if ($idx -gt 0) {
             $k = $trimmed.Substring(0, $idx).Trim()
             $v = $trimmed.Substring($idx + 1).Trim()
+            if ($v.Length -ge 2 -and (($v.StartsWith('"') -and $v.EndsWith('"')) -or ($v.StartsWith("'") -and $v.EndsWith("'")))) {
+                $v = $v.Substring(1, $v.Length - 2)
+            }
             $map[$k] = $v
         }
     }
     return $map
+}
+
+function Set-DotEnvValues {
+    param(
+        [string]$Path,
+        [System.Collections.IDictionary]$Updates
+    )
+    $raw = if (Test-Path $Path) { Get-Content -Path $Path -Raw -Encoding UTF8 } else { '' }
+    if ($null -eq $raw) { $raw = '' }
+    foreach ($key in $Updates.Keys) {
+        $val = [string]$Updates[$key]
+        $escapedKey = [regex]::Escape($key)
+        $pattern = "(?m)^\s*$escapedKey\s*=.*$"
+        $replacement = "${key}=${val}"
+        if ([regex]::IsMatch($raw, $pattern)) {
+            $evaluator = [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $replacement }
+            $raw = [regex]::Replace($raw, $pattern, $evaluator)
+        } else {
+            if ($raw.Length -gt 0 -and -not $raw.EndsWith("`n")) {
+                $raw += "`r`n"
+            }
+            $raw += "${replacement}`r`n"
+        }
+    }
+    [System.IO.File]::WriteAllText($Path, $raw, (New-Object System.Text.UTF8Encoding($false)))
 }
 
 function Format-BaseUrl {
@@ -89,7 +117,41 @@ try {
         Write-Host '  Created .env with generated random POSTGRES_PASSWORD and BETTER_AUTH_SECRET.' -ForegroundColor Green
         Write-Host '  Tip: For production HTTPS/Passkey, update BETTER_AUTH_URL, PASSKEY_RP_ID, and CORS_ORIGINS in .env.' -ForegroundColor Yellow
     } else {
-        Write-Host '  Using existing .env.' -ForegroundColor Gray
+        $existingMap = Read-DotEnv -Path $EnvPath
+        $updates = [ordered]@{}
+        $pgUser = if ($existingMap.ContainsKey('POSTGRES_USER') -and $existingMap['POSTGRES_USER']) { $existingMap['POSTGRES_USER'] } else { 'dummy' }
+        $pgDb = if ($existingMap.ContainsKey('POSTGRES_DB') -and $existingMap['POSTGRES_DB']) { $existingMap['POSTGRES_DB'] } else { 'dummy' }
+        $pgPort = if ($existingMap.ContainsKey('PG_PORT') -and ($existingMap['PG_PORT'] -match '^\d+$')) { $existingMap['PG_PORT'] } else { '5433' }
+        $pgPass = if ($existingMap.ContainsKey('POSTGRES_PASSWORD')) { $existingMap['POSTGRES_PASSWORD'] } else { '' }
+        if ((-not $pgPass) -or ($pgPass -match 'replace_with_')) {
+            $pgPass = New-RandomHex -ByteCount 24
+            $updates['POSTGRES_USER'] = $pgUser
+            $updates['POSTGRES_PASSWORD'] = $pgPass
+            $updates['POSTGRES_DB'] = $pgDb
+            $updates['PG_PORT'] = $pgPort
+        }
+        $existingDbUrl = if ($existingMap.ContainsKey('DATABASE_URL')) { $existingMap['DATABASE_URL'] } else { '' }
+        if ((-not $existingDbUrl) -or ($existingDbUrl -match 'replace_with_')) {
+            $updates['DATABASE_URL'] = "postgresql://${pgUser}:${pgPass}@127.0.0.1:${pgPort}/${pgDb}"
+        }
+        $existingAuthSecret = if ($existingMap.ContainsKey('BETTER_AUTH_SECRET')) { $existingMap['BETTER_AUTH_SECRET'] } else { '' }
+        $existingJwtSecret = if ($existingMap.ContainsKey('JWT_SECRET')) { $existingMap['JWT_SECRET'] } else { '' }
+        if ((-not $existingAuthSecret) -or ($existingAuthSecret.Length -lt 16) -or ($existingAuthSecret -match 'replace_with_')) {
+            $newSecret = New-RandomHex -ByteCount 32
+            $updates['BETTER_AUTH_SECRET'] = $newSecret
+            if ((-not $existingJwtSecret) -or ($existingJwtSecret.Length -lt 16) -or ($existingJwtSecret -match 'replace_with_')) {
+                $updates['JWT_SECRET'] = $newSecret
+            }
+        }
+        if (-not $existingMap.ContainsKey('AUTH_ALLOW_SIGNUP')) {
+            $updates['AUTH_ALLOW_SIGNUP'] = 'true'
+        }
+        if ($updates.Count -gt 0) {
+            Set-DotEnvValues -Path $EnvPath -Updates $updates
+            Write-Host '  Updated existing .env with missing PostgreSQL / Better Auth settings.' -ForegroundColor Green
+        } else {
+            Write-Host '  Using existing .env.' -ForegroundColor Gray
+        }
     }
 
     $envMap = Read-DotEnv -Path $EnvPath

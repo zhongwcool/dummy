@@ -418,6 +418,29 @@ test('6. 高危删除二次验密错误限流（触发 429 防爆破）与局域
     });
     assert.equal(evilOriginLogin.status, 403, `非法跨站 Origin 必须被拒绝，实际: ${evilOriginLogin.text}`);
 
+    // 公网 IP 同源（Host 与 Origin 一致，如 Nginx 反代阿里云公网 IP）允许登录，跨站 Origin 仍被拦截
+    const publicSameHostLogin = await jsonFetch('/api/auth/sign-in/username', {
+        method: 'POST',
+        headers: {
+            Host: '47.100.194.111',
+            Origin: 'http://47.100.194.111',
+            Cookie: lanLogin.cookie
+        },
+        body: {username: 'admin', password: 'LegacyAdmin123!'}
+    });
+    assert.equal(publicSameHostLogin.status, 200, `公网 IP 同源 Origin 登录应允许，实际: ${publicSameHostLogin.text}`);
+
+    const publicCrossSiteLogin = await jsonFetch('/api/auth/sign-in/username', {
+        method: 'POST',
+        headers: {
+            Host: '47.100.194.111',
+            Origin: 'https://evil-attacker.example.com',
+            Cookie: lanLogin.cookie
+        },
+        body: {username: 'admin', password: 'LegacyAdmin123!'}
+    });
+    assert.equal(publicCrossSiteLogin.status, 403, `公网 IP 下的跨站 Origin 必须被拒绝，实际: ${publicCrossSiteLogin.text}`);
+
     const adminLogin = lanLogin;
     const adminHeaders = {Authorization: `Bearer ${adminLogin.authToken}`};
 

@@ -34,7 +34,12 @@ function Read-DotEnv {
         if (-not $trimmed -or $trimmed.StartsWith('#')) { continue }
         $idx = $trimmed.IndexOf('=')
         if ($idx -gt 0) {
-            $map[$trimmed.Substring(0, $idx).Trim()] = $trimmed.Substring($idx + 1).Trim()
+            $k = $trimmed.Substring(0, $idx).Trim()
+            $v = $trimmed.Substring($idx + 1).Trim()
+            if ($v.Length -ge 2 -and (($v.StartsWith('"') -and $v.EndsWith('"')) -or ($v.StartsWith("'") -and $v.EndsWith("'")))) {
+                $v = $v.Substring(1, $v.Length - 2)
+            }
+            $map[$k] = $v
         }
     }
     return $map
@@ -143,7 +148,12 @@ if ($RegisterDailyTask) {
 }
 
 $envMap = Read-DotEnv -Path $EnvPath
-$dbUrl = if ($envMap.ContainsKey('DATABASE_URL')) { $envMap['DATABASE_URL'] } else { '' }
+$dbUrl = ''
+if ($envMap.ContainsKey('AUTH_DATABASE_URL') -and $envMap['AUTH_DATABASE_URL']) {
+    $dbUrl = $envMap['AUTH_DATABASE_URL']
+} elseif ($envMap.ContainsKey('DATABASE_URL') -and $envMap['DATABASE_URL']) {
+    $dbUrl = $envMap['DATABASE_URL']
+}
 $dbInfo = Parse-DatabaseUrl -Url $dbUrl
 if (-not $dbInfo) {
     throw 'Missing or invalid DATABASE_URL in .env.'

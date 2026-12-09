@@ -32,6 +32,9 @@ if (Test-Path $EnvPath) {
         if ($idx -gt 0) {
             $k = $trimmed.Substring(0, $idx).Trim()
             $v = $trimmed.Substring($idx + 1).Trim()
+            if ($v.Length -ge 2 -and (($v.StartsWith('"') -and $v.EndsWith('"')) -or ($v.StartsWith("'") -and $v.EndsWith("'")))) {
+                $v = $v.Substring(1, $v.Length - 2)
+            }
             if ($k -eq 'POSTGRES_USER' -and $v) { $pgUser = $v }
             if ($k -eq 'POSTGRES_DB' -and $v) { $pgDb = $v }
         }
