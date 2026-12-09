@@ -6,7 +6,9 @@ Node.js + Express 实现简易测试api
 
 ## 启动与部署
 
-### 方式一：Docker Compose 一键全栈部署（PostgreSQL + Node + Nginx，推荐生产 / 阿里云 Windows）
+本项目同时支持 **Docker Compose 全栈容器部署** 与 **Windows Server 原生脚本部署**（两套配置完全独立共存，可按服务器环境自由切换）。
+
+### 方式一：Docker Compose 一键全栈部署（PostgreSQL + Node + Nginx，推荐 Linux / 本机 / 支持 WSL2 的环境）
 
 [docker-compose.yml](docker-compose.yml) 已统一编排 **3 个容器**，启动后即可直接**不带端口**访问（
 `http://localhost/apps`、`http://localhost/admin`、`http://<局域网IP>/apps`），无需在宿主机手动下载或双击 `nginx.exe`
@@ -41,7 +43,44 @@ PostgreSQL 备份（输出至 `./backups/`，默认保留最近 14 天，可挂�
 .\deploy\backup-pg.ps1
 ```
 
-### 方式二：本地开发调试（仅 PostgreSQL 走 Docker，Node 本机直跑）
+### 方式二：Windows Server 原生一键脚本部署（免 Docker，推荐阿里云普通 Windows Server）
+
+适用于不支持嵌套虚拟化（无法安装 Docker Desktop / WSL2）的阿里云普通 Windows Server ECS，保留宿主机直跑架构，并完全兼容原有
+`deploy/nginx/conf/nginx.conf`：
+
+1. **前置依赖**：安装 Node.js `v22.13+`
+   与官方 [PostgreSQL 17 Windows 安装包](https://www.postgresql.org/download/windows/)（自动注册系统服务；若需无端口
+   80/443 访问，将 Windows 版 `nginx.exe` 放入 `deploy/nginx/`）。
+2. **一键部署与日常运维**（建议以**管理员 PowerShell** 运行，可自动注册 `SYSTEM` 级开机后台自启 + 崩溃自动拉起任务，并放行
+   `80 / 443 / 5000` 防火墙端口）：
+
+```powershell
+# 首次一键部署（自动生成 .env、拉起 PostgreSQL 服务、自动建 dummy 库、装依赖、启动 Node 与 Nginx 并健康验收）
+.\deploy\deploy-win-native.ps1
+
+# 后续拉取最新代码并一键更新上线
+.\deploy\deploy-win-native.ps1 -Pull
+
+# 查看运行状态 / 停止宿主机服务 / 卸载开机自启任务
+.\deploy\deploy-win-native.ps1 -Action status
+.\deploy\deploy-win-native.ps1 -Action stop
+.\deploy\deploy-win-native.ps1 -Action uninstall
+```
+
+3. **原生 PostgreSQL 备份与每日定时任务**（自动探测本机 `pg_dump.exe`，输出至 `./backups/`，默认保留 14 天）：
+
+```powershell
+# 手动立即备份
+.\deploy\backup-pg-native.ps1
+
+# 注册每日凌晨 03:00 自动备份计划任务（需管理员 PowerShell）
+.\deploy\backup-pg-native.ps1 -RegisterDailyTask
+```
+
+> 若同一台机器已运行 Docker 模式的 `dummy-app` / `dummy-nginx`，原生脚本会自动拦截冲突并提示，不会误杀正在运行的容器；如需切换，先执行
+> `docker compose stop app nginx` 即可。
+
+### 方式三：本地开发调试（仅 PostgreSQL 走 Docker，Node 本机直跑）
 
 ```powershell
 # 1. 仅启动 PostgreSQL 容器（映射本机 127.0.0.1:5433）
@@ -54,7 +93,7 @@ npm start
 > 本地体验系统 Passkey（Windows Hello / Touch ID）时，请通过 `http://localhost/admin`（或 `http://localhost:5000/admin`、生产环境
 > HTTPS 域名）访问。
 
-### 手动独立运行宿主机 Nginx（仅方式二不使用容器 Nginx 时需要）
+### 手动独立运行宿主机 Nginx（仅方式三不使用容器 Nginx 时需要）
 
 #### Windows
 把 `nginx.exe` 放进 `deploy/nginx` 后双击
