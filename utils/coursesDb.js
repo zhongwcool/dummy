@@ -1,8 +1,48 @@
+const crypto = require('crypto');
 const db = require('./db');
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const ALPHABET = '23456789abcdefghjkmnpqrstuvwxyz';
+const CODE = /^[2-9a-hj-km-np-z]{8}$/;
 const isValidId = value => typeof value === 'string' && UUID.test(value);
+const isPublicCode = value => typeof value === 'string' && CODE.test(value);
 
-const coursewareFields = `id, title, original_name AS "originalName",
+function randomCode() {
+    return Array.from({length: 8}, () => ALPHABET[crypto.randomInt(ALPHABET.length)]).join('');
+}
+
+// 已有课程和课件补上短码。公开地址用短码，内部仍用 UUID。
+let codesReady;
+
+function ensurePublicCodes() {
+    if (!codesReady) {
+        codesReady = Promise.all([assignCodes('courses'), assignCodes('courseware')]).catch(error => {
+            codesReady = null;
+            throw error;
+        });
+    }
+    return codesReady;
+}
+
+async function assignCodes(table) {
+    const missing = await db.query(`SELECT id FROM ${table} WHERE code IS NULL`);
+    for (const row of missing.rows) {
+        for (let attempt = 0; attempt < 8; attempt++) {
+            try {
+                const updated = await db.query(
+                    `UPDATE ${table} SET code = $2 WHERE id = $1 AND code IS NULL`,
+                    [row.id, randomCode()]
+                );
+                if (updated.rowCount) break;
+                const current = await db.query(`SELECT code FROM ${table} WHERE id = $1`, [row.id]);
+                if (current.rows[0]?.code) break;
+            } catch (error) {
+                if (error.code !== '23505' || attempt === 7) throw error;
+            }
+        }
+    }
+}
+
+const coursewareFields = `id, code, title, original_name AS "originalName",
                           octet_length(html) AS size, uploaded_at AS "uploadedAt"`;
 
 async function listCourseware() {
@@ -11,11 +51,19 @@ async function listCourseware() {
 }
 
 async function addCourseware({title, originalName, html}) {
-    const result = await db.query(`
-        INSERT INTO courseware (title, original_name, html) VALUES ($1, $2, $3)
-        RETURNING ${coursewareFields}
-    `, [title, originalName, html]);
-    return result.rows[0];
+    await ensurePublicCodes();
+    for (let attempt = 0; attempt < 8; attempt++) {
+        try {
+            const result = await db.query(`
+                INSERT INTO courseware (title, original_name, html, code)
+                VALUES ($1, $2, $3, $4)
+                    RETURNING ${coursewareFields}
+            `, [title, originalName, html, randomCode()]);
+            return result.rows[0];
+        } catch (error) {
+            if (error.code !== '23505' || attempt === 7) throw error;
+        }
+    }
 }
 
 // 原位更新，课程引用及排序保持不变。只改标题时无需读写 HTML。
@@ -40,30 +88,34 @@ async function getPreviewHtml(id) {
 
 // 公开播放必须同时匹配已发布的课程和该课程的目录项。
 async function getLessonHtml(courseId, coursewareId) {
+    await ensurePublicCodes();
     const result = await db.query(`
         SELECT w.html FROM course_lessons l
         JOIN courses c ON c.id = l.course_id
         JOIN courseware w ON w.id = l.courseware_id
-        WHERE c.published AND c.id = $1 AND w.id = $2
-    `, [courseId, coursewareId]);
+        WHERE c.published AND (c.id::text = $1 OR c.code = $1) AND (w.id::text = $2 OR w.code = $2)
+    `, [String(courseId).toLowerCase(), String(coursewareId).toLowerCase()]);
     return result.rows[0]?.html;
 }
 
 async function listCourses({includeDrafts = false, id = null} = {}, client = db) {
+    await ensurePublicCodes();
+    const key = id == null ? null : String(id).toLowerCase();
     const result = await client.query(`
-        SELECT c.id, c.title, c.description, c.published, c.updated_at AS "updatedAt",
-               COALESCE(json_agg(json_build_object('id', w.id, 'title', w.title) ORDER BY l.position)
+        SELECT c.id, c.code, c.title, c.description, c.published, c.updated_at AS "updatedAt",
+               COALESCE(json_agg(json_build_object('id', w.id, 'code', w.code, 'title', w.title) ORDER BY l.position)
                         FILTER (WHERE w.id IS NOT NULL), '[]') AS lessons
         FROM courses c
         LEFT JOIN course_lessons l ON l.course_id = c.id
         LEFT JOIN courseware w ON w.id = l.courseware_id
-        WHERE (c.published OR $1) AND ($2::uuid IS NULL OR c.id = $2)
+        WHERE (c.published OR $1) AND ($2::text IS NULL OR c.id::text = $2 OR c.code = $2)
         GROUP BY c.id ORDER BY c.updated_at DESC
-    `, [includeDrafts, id]);
+    `, [includeDrafts, key]);
     return result.rows;
 }
 
 async function saveCourse(id, {title, description, published, coursewareIds, updatedAt}) {
+    await ensurePublicCodes();
     return db.withTransaction(async (client) => {
         const fields = [title, description, published];
         if (id) {
@@ -79,10 +131,21 @@ async function saveCourse(id, {title, description, published, coursewareIds, upd
             }
             await client.query('DELETE FROM course_lessons WHERE course_id = $1', [id]);
         } else {
-            const result = await client.query(`
-                INSERT INTO courses (title, description, published) VALUES ($1, $2, $3) RETURNING id
-            `, fields);
-            id = result.rows[0].id;
+            let created = false;
+            for (let attempt = 0; attempt < 8 && !created; attempt++) {
+                try {
+                    await client.query('SAVEPOINT course_code');
+                    const result = await client.query(`
+                        INSERT INTO courses (title, description, published, code) VALUES ($1, $2, $3, $4) RETURNING id
+                    `, [...fields, randomCode()]);
+                    await client.query('RELEASE SAVEPOINT course_code');
+                    id = result.rows[0].id;
+                    created = true;
+                } catch (error) {
+                    await client.query('ROLLBACK TO SAVEPOINT course_code');
+                    if (error.code !== '23505' || attempt === 7) throw error;
+                }
+            }
         }
 
         // 顺序和课程信息一起提交。课件被并发删除时，外键会使整次修改回滚。
@@ -102,5 +165,5 @@ async function deleteCourse(id) {
 
 module.exports = {
     listCourseware, addCourseware, updateCourseware, deleteCourseware, getPreviewHtml, getLessonHtml,
-    listCourses, saveCourse, deleteCourse, isValidId
+    listCourses, saveCourse, deleteCourse, isValidId, isPublicCode
 };

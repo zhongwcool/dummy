@@ -361,6 +361,12 @@ const BUSINESS_SCHEMA_STATEMENTS = [
      )
         )`,
     `CREATE INDEX IF NOT EXISTS idx_course_lessons_courseware ON course_lessons (courseware_id)`,
+    `ALTER TABLE courseware
+        ADD COLUMN IF NOT EXISTS code TEXT`,
+    `ALTER TABLE courses
+        ADD COLUMN IF NOT EXISTS code TEXT`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS courseware_code_key ON courseware (code)`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS courses_code_key ON courses (code)`,
     `CREATE TABLE IF NOT EXISTS meta
      (
          key

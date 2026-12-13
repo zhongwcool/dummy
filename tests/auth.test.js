@@ -388,13 +388,18 @@ test('HTML 课件上传、草稿隔离、课程排序、发布、撤回及引用
     const draft = {title: '英语入门 & <听说>', description: '练习"><script>1</script>', coursewareIds: [first, second]};
     const created = await write('POST', '', draft);
     assert.equal(created.status, 201);
+    assert.match(created.json.course.code, /^[2-9a-hj-km-np-z]{8}$/);
+    assert.match(a.courseware.code, /^[2-9a-hj-km-np-z]{8}$/);
     const path = '/' + created.json.course.id;
-    const publicUrl = '/courses' + path;
+    const publicUrl = '/courses/' + created.json.course.code;
+    const legacyUrl = '/courses' + path;
     const lesson = api + path + '/lessons/' + first;
     assert.equal((await jsonFetch('/courses')).status, 200);
     assert.equal((await jsonFetch('/courses/bad-id')).status, 404);
-    const draftPage = await jsonFetch(publicUrl);
+    const draftPage = await jsonFetch(legacyUrl);
     assert.equal(draftPage.status, 404);
+    const draftShort = await jsonFetch(publicUrl);
+    assert.equal(draftShort.status, 404);
     assert.doesNotMatch(draftPage.text, /英语入门|复习|英语探险/);
     assert.equal((await jsonFetch(publicUrl, {headers})).status, 404);
     assert.deepEqual((await jsonFetch(api)).json.courses, []);
@@ -418,6 +423,9 @@ test('HTML 课件上传、草稿隔离、课程排序、发布、撤回及引用
     assert.equal(saved.title, draft.title);
     assert.deepEqual(saved.lessons.map(item => item.id), [second, first]);
     assert.deepEqual((await jsonFetch(api)).json.courses, [saved]);
+    const legacy = await jsonFetch(legacyUrl);
+    assert.equal(legacy.status, 302);
+    assert.equal(legacy.headers.location, publicUrl);
     const page = await jsonFetch(publicUrl);
     assert.equal(page.status, 200);
     assert.match(page.headers['content-type'], /text\/html/);
@@ -426,7 +434,8 @@ test('HTML 课件上传、草稿隔离、课程排序、发布、撤回及引用
     assert.match(page.text, /练习&quot;&gt;&lt;script&gt;1&lt;\/script&gt;/);
     assert.doesNotMatch(page.text, /<script>1|\/admin|\/account|\/manage|\/preview|document\.body/);
     assert.match(page.text, /<iframe sandbox="allow-scripts"/);
-    assert.deepEqual([...page.text.matchAll(/href="#([^"]+)"/g)].map(m => m[1]), [second, first]);
+    assert.deepEqual([...page.text.matchAll(/href="#([^"]+)"/g)].map(m => m[1]), saved.lessons.map(item => item.code));
+    assert.match(page.text, new RegExp('data-copy-course="' + saved.code + '"'));
     assert.equal((await jsonFetch(publicUrl, {headers})).text, page.text);
     const content = await jsonFetch(lesson);
     assert.equal(content.text, html);
@@ -454,7 +463,7 @@ test('HTML 课件上传、草稿隔离、课程排序、发布、撤回及引用
     assert.equal(replacement.status, 200);
     assert.equal((await replacement.json()).courseware.originalName, '新版.html');
     assert.equal((await jsonFetch(lesson)).text, newHtml);
-    assert.deepEqual((await jsonFetch(api + path)).json.course.lessons, [
+    assert.deepEqual((await jsonFetch(api + path)).json.course.lessons.map(({id, title}) => ({id, title})), [
         {id: second, title: '复习'}, {id: first, title: '英语探险第二版'}
     ]);
 

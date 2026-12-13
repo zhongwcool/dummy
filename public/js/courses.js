@@ -9,7 +9,7 @@ function renderCatalog(courses) {
     }
     const cards = courses.map(course => {
         const link = document.createElement('a');
-        link.href = '/courses/' + course.id;
+        link.href = '/courses/' + course.code;
         link.innerHTML = `
             <span class="book">
                 <svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor"

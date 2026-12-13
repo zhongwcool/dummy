@@ -9,7 +9,7 @@ import {
     run,
     saveCourse,
     stateLabel
-} from './course-admin-common.js?v=5';
+} from './course-admin-common.js?v=6';
 
 export function initOutline(course, files) {
     const outline = course.lessons.map(lesson => lesson.id);

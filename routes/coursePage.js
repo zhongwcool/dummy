@@ -1,4 +1,4 @@
-const {isValidId, listCourses} = require('../utils/coursesDb');
+const {isPublicCode, isValidId, listCourses} = require('../utils/coursesDb');
 
 function escapeHtml(value) {
     return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -28,7 +28,7 @@ function renderPage(course) {
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
             课程中心
         </a>
-        ${course ? `<button data-copy-course="${course.id}" hidden>
+        ${course ? `<button data-copy-course="${course.code}" hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 15 6-6m-4-1 3-3a4.25 4.25 0 0 1 6 6l-3 3M7 10l-3 3a4.25 4.25 0 0 0 6 6l3-3"/></svg>
             <span aria-live="polite">复制课程链接</span>
         </button>` : ''}
@@ -53,7 +53,7 @@ function renderPage(course) {
 function renderLessons(course) {
     const items = course.lessons.map((lesson, i) => `
         <li>
-            <a href="#${lesson.id}" title="${escapeHtml(lesson.title)}">
+            <a href="#${lesson.code}" data-id="${lesson.id}" title="${escapeHtml(lesson.title)}">
                 <span class="number">${String(i + 1).padStart(2, '0')}</span>
                 <span class="name">${escapeHtml(lesson.title)}</span>
             </a>
@@ -83,21 +83,22 @@ function renderLessons(course) {
         </section>
         <nav class="directory" aria-label="课程目录">
             <h2>课程目录 <span id="progress" role="status"></span></h2>
-            <ol id="lessons" data-course="${course.id}">${items}</ol>
+            <ol id="lessons" data-course="${course.id}" data-code="${course.code}">${items}</ol>
             <p id="progressNote">进度仅保存在此浏览器</p>
         </nav>
     </div>
     <template id="lessonFrame">
         <iframe sandbox="allow-scripts" allow="fullscreen *" referrerpolicy="no-referrer"></iframe>
     </template>
-    <script type="module" src="/js/course-view.js?v=3"></script>`;
+    <script type="module" src="/js/course-view.js?v=4"></script>`;
 }
 
 module.exports = async function coursePage(req, res, next) {
     try {
         const {id} = req.params;
-        const [course] = isValidId(id) ? await listCourses({id}) : [];
+        const [course] = isValidId(id) || isPublicCode(id) ? await listCourses({id}) : [];
         res.set('Cache-Control', 'no-store');
+        if (course && id !== course.code) return res.redirect(302, '/courses/' + course.code);
         res.status(course ? 200 : 404).send(renderPage(course));
     } catch (error) {
         next(error);

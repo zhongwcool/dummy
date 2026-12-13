@@ -5,7 +5,8 @@ const $ = id => document.getElementById(id);
 const player = $('player');
 const list = $('lessons');
 const links = [...list.querySelectorAll('a')];
-const ids = links.map(link => link.hash.slice(1));
+const ids = links.map(link => link.dataset.id);
+const codes = links.map(link => link.hash.slice(1));
 const checks = [...list.querySelectorAll('input')];
 const progress = courseProgress(list.dataset.course, ids);
 const markLesson = $('markLesson');
@@ -50,8 +51,20 @@ onProgressChange(() => {
     renderProgress();
 });
 
+function requestedIndex() {
+    const hash = location.hash.slice(1);
+    if (!hash) return -1;
+    const byCode = codes.indexOf(hash);
+    if (byCode !== -1) return byCode;
+    return ids.indexOf(hash);
+}
+
 function showLesson() {
-    const index = progress.startIndex(location.hash.slice(1));
+    const matched = requestedIndex();
+    const index = matched === -1 ? progress.startIndex() : matched;
+    const visibleHash = matched === -1 ? '' : '#' + codes[index];
+    const nextUrl = '/courses/' + list.dataset.code + visibleHash;
+    if (location.pathname + location.hash !== nextUrl) history.replaceState(null, '', nextUrl);
     if (current === index) return;
     const link = links[index];
     const title = link.querySelector('.name').textContent;

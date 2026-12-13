@@ -9,8 +9,8 @@ export const stateLabel = course => course.published
 
 export const publicLinks = course => course.published ? `
     <span class="public-links">
-        <a class="link" href="/courses/${course.id}" target="_blank" rel="noopener">打开授课页 ↗</a>
-        <button class="link" data-copy-course="${course.id}"><span aria-live="polite">复制链接</span></button>
+        <a class="link" href="/courses/${course.code}" target="_blank" rel="noopener">打开授课页 ↗</a>
+        <button class="link" data-copy-course="${course.code}"><span aria-live="polite">复制链接</span></button>
     </span>` : '';
 
 export function notify(text = '', error = false, target = $('status')) {

@@ -12,8 +12,8 @@ import {
     run,
     saveCourse,
     stateLabel
-} from './course-admin-common.js?v=5';
-import {initOutline} from './course-outline.js?v=5';
+} from './course-admin-common.js?v=6';
+import {initOutline} from './course-outline.js?v=6';
 import {enableCourseLinks} from './course-links.js?v=1';
 
 const path = location.pathname.replace(/\/$/, '');
