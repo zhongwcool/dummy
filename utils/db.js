@@ -1,7 +1,7 @@
 /**
  * PostgreSQL 业务库底座。
  *
- * 复用 lib/auth.js 的连接池，不单独建池。启动时幂等创建 9 张业务表，
+ * 复用 lib/auth.js 的连接池，不单独建池。启动时幂等创建业务表，
  * 并在首次发现遗留 SQLite / appVersions.json 时把业务数据迁入。
  * 不修改 Better Auth 的认证表。
  */
@@ -295,6 +295,72 @@ const BUSINESS_SCHEMA_STATEMENTS = [
      (
      )
         )`,
+    `CREATE TABLE IF NOT EXISTS courseware
+    (
+        id
+        UUID
+        PRIMARY
+        KEY
+        DEFAULT
+        gen_random_uuid
+     (
+     ),
+        title TEXT NOT NULL,
+        original_name TEXT NOT NULL,
+        html TEXT NOT NULL,
+        uploaded_at TIMESTAMPTZ NOT NULL DEFAULT NOW
+     (
+     )
+        )`,
+    `CREATE TABLE IF NOT EXISTS courses
+    (
+        id
+        UUID
+        PRIMARY
+        KEY
+        DEFAULT
+        gen_random_uuid
+     (
+     ),
+        title TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        published BOOLEAN NOT NULL DEFAULT FALSE,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW
+     (
+     )
+        )`,
+    `CREATE TABLE IF NOT EXISTS course_lessons
+    (
+        course_id
+        UUID
+        NOT
+        NULL
+        REFERENCES
+        courses
+     (
+        id
+     ) ON DELETE CASCADE,
+        courseware_id UUID NOT NULL REFERENCES courseware
+     (
+         id
+     ) ON DELETE RESTRICT,
+        position INTEGER NOT NULL CHECK
+     (
+         position >
+         0
+     ),
+        PRIMARY KEY
+     (
+         course_id,
+         position
+     ),
+        UNIQUE
+     (
+         course_id,
+         courseware_id
+     )
+        )`,
+    `CREATE INDEX IF NOT EXISTS idx_course_lessons_courseware ON course_lessons (courseware_id)`,
     `CREATE TABLE IF NOT EXISTS meta
      (
          key

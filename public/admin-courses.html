@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>课程与课件 · 控制台</title>
+    <link href="/css/admin.css" rel="stylesheet">
+    <link href="/css/courses.css?v=6" rel="stylesheet">
+    <link href="/css/admin-courses.css?v=5" rel="stylesheet">
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="icon-file" viewBox="0 0 24 24">
+        <path d="M14 2H5a1 1 0 0 0-1 1v18a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8zM14 2v6h6"/>
+        <path d="m10 11-3 3 3 3m4-6 3 3-3 3"/>
+    </symbol>
+    <symbol id="icon-book" viewBox="0 0 24 24">
+        <path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14Z"/>
+    </symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24">
+        <circle cx="10" cy="10" r="7"/>
+        <path d="m15 15 6 6"/>
+    </symbol>
+    <symbol id="icon-upload" viewBox="0 0 24 24">
+        <path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
+    </symbol>
+</svg>
+<div class="page-shell">
+    <header class="admin-header">
+        <h1>课程与课件</h1>
+        <nav class="admin-actions">
+            <span id="currentUser"></span>
+            <a class="btn" href="/courses" target="_blank" rel="noopener">课程中心 ↗</a>
+            <a class="btn" href="/admin">管理首页</a>
+            <button class="btn" id="logoutBtn">退出</button>
+        </nav>
+    </header>
+    <nav id="tabs" aria-label="管理模块" hidden>
+        <a href="/admin/courses" id="fileTab">
+            <svg>
+                <use href="#icon-file"/>
+            </svg>
+            课件管理</a>
+        <a href="/admin/courses/list" id="courseTab">
+            <svg>
+                <use href="#icon-book"/>
+            </svg>
+            课程管理</a>
+    </nav>
+    <p id="status" role="status">正在加载…</p>
+    <main id="workspace" hidden>
+        <div class="file-grid" id="filePage" hidden>
+            <section class="surface panel library-panel">
+                <div class="toolbar">
+                    <h2>课件列表 <small id="libraryCount"></small></h2>
+                    <label class="search">
+                        <svg>
+                            <use href="#icon-search"/>
+                        </svg>
+                        <input type="search" id="search" placeholder="搜索课件名称或文件名" aria-label="搜索课件">
+                    </label>
+                    <div class="row-line selection" id="selection">
+                        <label><input type="checkbox" id="selectAll"> 全选</label>
+                        <button class="link" id="clearSelection" hidden>清空</button>
+                        <button class="push" id="addSelected" disabled>批量添加到课程<span id="selectedCount"></span>
+                        </button>
+                    </div>
+                </div>
+                <ul class="item-list" id="library"></ul>
+            </section>
+            <section class="surface panel upload-panel">
+                <h2>上传课件</h2>
+                <button type="button" id="uploadZone" aria-label="上传课件，选择 HTML 文件">
+                    <span class="upload-icon"><svg><use href="#icon-upload"/></svg></span>
+                    <strong>拖拽 HTML 文件到这里</strong>
+                    <span class="pick">选择文件</span>
+                    <small>支持多选，单份不超过 20 MB</small>
+                </button>
+                <input type="file" id="fileInput" accept=".html,.htm,text/html" multiple hidden>
+                <p id="uploadStatus" role="status"></p>
+                <small>支持 UTF-8 编码的 .html 和 .htm 文件。请将图片、音频和脚本嵌入同一文件。</small>
+            </section>
+        </div>
+
+        <section class="surface panel" id="coursePage" hidden>
+            <div class="toolbar">
+                <h2>课程列表 <small id="courseCount"></small></h2>
+                <button class="primary" id="newCourse">＋ 新建课程</button>
+            </div>
+            <div class="toolbar filters">
+                <div id="filters" class="row-line" aria-label="发布状态">
+                    <button data-filter="all" aria-pressed="true">全部课程</button>
+                    <button data-filter="published" aria-pressed="false">已发布</button>
+                    <button data-filter="draft" aria-pressed="false">草稿</button>
+                </div>
+                <label class="search">
+                    <svg>
+                        <use href="#icon-search"/>
+                    </svg>
+                    <input type="search" id="courseSearch" placeholder="搜索课程名称或简介" aria-label="搜索课程">
+                </label>
+            </div>
+            <ul id="courseList" class="item-list"></ul>
+        </section>
+
+        <section id="outlinePage" hidden>
+            <a href="/admin/courses/list" class="back">← 返回课程管理</a>
+            <div class="toolbar editor-heading">
+                <div class="row-line grow wrap"><h2 id="outlineTitle"></h2><span id="state"
+                                                                                 class="row-line wrap"></span></div>
+                <div class="row-line wrap">
+                    <small id="changeState"></small>
+                    <button id="previewOutline">预览</button>
+                    <button id="saveCourse">保存目录</button>
+                    <button class="primary" id="publish"></button>
+                </div>
+            </div>
+            <section class="surface panel">
+                <div class="toolbar">
+                    <h2>课程目录 <small id="lessonCount"></small></h2>
+                    <div class="row-line">
+                        <small id="sortHint">拖动或点击箭头排序</small>
+                        <button id="openShelf" class="primary" aria-haspopup="dialog" aria-controls="shelfDialog">＋
+                            添加课件
+                        </button>
+                    </div>
+                </div>
+                <ol class="item-list" id="outline"></ol>
+            </section>
+        </section>
+    </main>
+</div>
+
+<dialog id="shelfDialog" aria-labelledby="shelfTitle">
+    <div class="toolbar">
+        <h2 id="shelfTitle">课件库</h2>
+        <a class="link push" href="/admin/courses" target="_blank" rel="noopener">上传课件 ↗</a>
+        <button data-close aria-label="关闭">×</button>
+    </div>
+    <div class="row-line shelf-tools">
+        <label class="search grow">
+            <svg>
+                <use href="#icon-search"/>
+            </svg>
+            <input type="search" id="shelfSearch" placeholder="搜索课件名称或文件名" aria-label="搜索课件库" autofocus>
+        </label>
+        <button id="refreshShelf">刷新</button>
+    </div>
+    <p class="error" role="alert"></p>
+    <ul id="shelf" class="item-list"></ul>
+    <footer>
+        <small id="shelfCount" aria-live="polite"></small>
+        <button data-close>取消</button>
+        <button id="confirmShelf" class="primary" disabled>添加到目录</button>
+    </footer>
+</dialog>
+<dialog id="courseDialog" aria-labelledby="courseDialogTitle">
+    <form id="courseForm">
+        <div class="toolbar"><h2 id="courseDialogTitle"></h2>
+            <button type="button" data-close aria-label="关闭">×</button>
+        </div>
+        <label class="field" for="courseTitle">课程名称</label>
+        <input id="courseTitle" required maxlength="120" placeholder="输入课程名称" autofocus>
+        <label class="field" for="description">课程简介 <small>选填</small></label>
+        <textarea id="description" rows="4" maxlength="1000" placeholder="介绍本课程的学习内容"></textarea>
+        <small id="courseHint"></small>
+        <p class="error" role="alert"></p>
+        <footer>
+            <button type="button" data-close>取消</button>
+            <button type="submit" class="primary" id="submitCourse"></button>
+        </footer>
+    </form>
+</dialog>
+<dialog id="fileDialog" aria-labelledby="fileDialogTitle">
+    <form id="fileForm">
+        <div class="toolbar"><h2 id="fileDialogTitle">编辑课件</h2>
+            <button type="button" data-close aria-label="关闭">×</button>
+        </div>
+        <label class="field" for="fileTitle">课件名称</label>
+        <input id="fileTitle" required maxlength="120" autofocus>
+        <label class="field" for="replacement">替换文件 <small>选填</small></label>
+        <input id="replacement" type="file" accept=".html,.htm,text/html">
+        <small id="fileHint"></small>
+        <p class="error" role="alert"></p>
+        <footer>
+            <button type="button" data-close>取消</button>
+            <button class="primary" type="submit">保存修改</button>
+        </footer>
+    </form>
+</dialog>
+<dialog id="addDialog" aria-labelledby="addTitle">
+    <form id="addForm">
+        <div class="toolbar"><h2 id="addTitle">添加到课程</h2>
+            <button type="button" data-close aria-label="关闭">×</button>
+        </div>
+        <label class="field" for="destination">选择课程</label>
+        <select id="destination" required></select>
+        <small id="addHint"></small>
+        <p class="error" role="alert"></p>
+        <footer>
+            <button type="button" id="createWithFiles" class="link">＋ 新建课程</button>
+            <button type="button" data-close>取消</button>
+            <button type="submit" class="primary" id="confirmAdd">确认添加</button>
+        </footer>
+    </form>
+</dialog>
+<dialog id="usage" aria-labelledby="usageTitle">
+    <div class="toolbar"><h2 id="usageTitle">关联课程</h2>
+        <button data-close aria-label="关闭">×</button>
+    </div>
+    <ul class="item-list" id="references"></ul>
+</dialog>
+<dialog id="preview" aria-labelledby="previewTitle">
+    <div class="row-line">
+        <strong id="previewTitle" class="grow"></strong>
+        <button id="prevLesson" aria-label="上一课">←</button>
+        <span id="position"></span>
+        <button id="nextLesson" aria-label="下一课">→</button>
+        <button data-close id="closePreview">关闭</button>
+    </div>
+    <iframe title="课件预览" sandbox="allow-scripts" allow="fullscreen *" referrerpolicy="no-referrer"></iframe>
+</dialog>
+<script src="/js/admin-common.js"></script>
+<script type="module" src="/js/admin-courses.js?v=5"></script>
+</body>
+</html>

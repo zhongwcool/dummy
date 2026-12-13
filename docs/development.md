@@ -54,8 +54,8 @@ CORS_ORIGINS=http://localhost:5000,http://localhost
 ├── app.js                 # 入口
 ├── lib/auth.js            # Better Auth
 ├── middleware/            # 鉴权、上传
-├── routes/                # account、users、update、imageBed、mdBed、stats
-├── utils/                 # db、legacySqlite、usersDb、appsDb、statsDb、mdDb、ipHttps
+├── routes/                # account、users、update、imageBed、mdBed、courses、stats
+├── utils/                 # db、legacySqlite、usersDb、appsDb、statsDb、mdDb、coursesDb、ipHttps
 ├── scripts/setup-ip-https.js
 ├── scripts/migrate-sqlite-to-pg.js
 ├── deploy/                # Compose 脚本、Windows 原生脚本、nginx

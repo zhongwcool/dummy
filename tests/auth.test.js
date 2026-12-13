@@ -222,6 +222,10 @@ test('2. 公开自助注册默认授予 member 角色，且严格拦截后台越
         headers: bearerHeaders
     });
     assert.equal(delMdRes.status, 403);
+
+    for (const url of ['/api/courses', '/api/courses/courseware']) {
+        assert.equal((await jsonFetch(url, {method: 'POST', headers: bearerHeaders})).status, 403);
+    }
 });
 
 test('3. 网页 Cookie + Android 手机 App + Windows 电脑客户端三端并存与单端精准踢下线', async () => {
@@ -284,6 +288,145 @@ test('3. 网页 Cookie + Android 手机 App + Windows 电脑客户端三端并�
         headers: {Cookie: webLogin.cookie}
     });
     assert.equal(webCheck.status, 200);
+});
+
+test('课程管理仅限 admin，鉴权先于文件接收和课程写入', async () => {
+    const login = await jsonFetch('/api/auth/sign-in/username', {
+        method: 'POST', body: {username: 'alice', password: 'AlicePass123!'}
+    });
+    assert.equal(login.status, 200);
+    const id = '12345678-1234-1234-1234-123456789abc';
+    for (const [method, suffix] of [
+        ['GET', '/manage'], ['POST', '/courseware'], ['GET', '/courseware/' + id + '/preview'],
+        ['PUT', '/courseware/' + id], ['DELETE', '/courseware/' + id],
+        ['POST', ''], ['PUT', '/' + id], ['DELETE', '/' + id]
+    ]) {
+        const url = '/api/courses' + suffix;
+        assert.equal((await jsonFetch(url, {method})).status, 401);
+        assert.equal((await jsonFetch(url, {method, headers: {Cookie: login.cookie}})).status, 403);
+    }
+});
+
+test('HTML 课件上传、草稿隔离、课程排序、发布、撤回及引用保护', async () => {
+    const login = await jsonFetch('/api/auth/sign-in/username', {
+        method: 'POST', body: {username: 'admin', password: 'LegacyAdmin123!'}
+    });
+    const headers = {Cookie: login.cookie};
+    const api = '/api/courses';
+    const write = (method, path, body) => jsonFetch(api + path, {method, headers, body});
+    const upload = async (filename, html) => {
+        const form = new FormData();
+        form.append('file', new Blob([html], {type: 'text/html'}), filename);
+        const res = await fetch(baseUrl + api + '/courseware', {method: 'POST', headers, body: form});
+        return {status: res.status, ...await res.json()};
+    };
+    const html = '<!doctype html><title>英语探险</title><script>document.body.textContent = "Hello"</script>';
+    assert.equal((await upload('test.js', html)).status, 400);
+    assert.equal((await upload('test.html', '这不是 HTML')).status, 400);
+    assert.equal((await upload('test.html', Buffer.from([0, 255]))).status, 400);
+    assert.equal((await jsonFetch(api + '/courseware', {
+        method: 'POST', headers: {...headers, Origin: 'https://untrusted.example'}
+    })).status, 403);
+    const a = await upload('小小英语探险家.html', html);
+    const b = await upload('复习.HTM', '<html><body>Review</body></html>');
+    assert.equal(a.status, 201);
+    assert.equal(a.courseware.originalName, '小小英语探险家.html');
+    assert.equal(a.courseware.title, '英语探险');
+    assert.equal(a.courseware.size, Buffer.byteLength(html));
+    assert.equal(b.courseware.title, '复习');
+    const first = a.courseware.id;
+    const second = b.courseware.id;
+    const preview = await jsonFetch(api + '/courseware/' + first + '/preview', {headers});
+    assert.equal(preview.text, html);
+    assert.match(preview.headers['content-security-policy'], /sandbox allow-scripts;/);
+    assert.doesNotMatch(preview.headers['content-security-policy'], /allow-same-origin/);
+
+    assert.equal((await write('POST', '', {title: ' '})).status, 400);
+    assert.equal((await write('POST', '', {title: '空课程', published: true})).status, 400);
+    const draft = {title: '英语入门 & <听说>', description: '练习"><script>1</script>', coursewareIds: [first, second]};
+    const created = await write('POST', '', draft);
+    assert.equal(created.status, 201);
+    const path = '/' + created.json.course.id;
+    const publicUrl = '/courses' + path;
+    const lesson = api + path + '/lessons/' + first;
+    assert.equal((await jsonFetch('/courses')).status, 200);
+    assert.equal((await jsonFetch('/courses/bad-id')).status, 404);
+    const draftPage = await jsonFetch(publicUrl);
+    assert.equal(draftPage.status, 404);
+    assert.doesNotMatch(draftPage.text, /英语入门|复习|英语探险/);
+    assert.equal((await jsonFetch(publicUrl, {headers})).status, 404);
+    assert.deepEqual((await jsonFetch(api)).json.courses, []);
+    assert.equal((await jsonFetch(api + path)).status, 404);
+    assert.equal((await jsonFetch(lesson)).status, 404);
+    const manage = await jsonFetch(api + '/manage', {headers});
+    assert.equal(manage.json.courseware.length, 2);
+    assert.equal(manage.json.courseware[0].html, undefined);
+    assert.equal(manage.json.courses[0].published, false);
+    assert.equal((await write('DELETE', '/courseware/' + first)).status, 409);
+    assert.equal((await write('PUT', path, {...draft, coursewareIds: [first, first]})).status, 400);
+
+    const published = {...draft, published: true, coursewareIds: [second, first]};
+    const updatedAt = created.json.course.updatedAt;
+    assert.equal((await write('PUT', path, {...published, updatedAt})).status, 200);
+    assert.equal((await write('PUT', path, {...draft, updatedAt})).status, 409);
+    const missing = '12345678-1234-1234-1234-123456789abc';
+    const failed = await write('PUT', path, {...draft, title: '应回滚', coursewareIds: [first, missing]});
+    assert.equal(failed.status, 409);
+    const saved = (await jsonFetch(api + path)).json.course;
+    assert.equal(saved.title, draft.title);
+    assert.deepEqual(saved.lessons.map(item => item.id), [second, first]);
+    assert.deepEqual((await jsonFetch(api)).json.courses, [saved]);
+    const page = await jsonFetch(publicUrl);
+    assert.equal(page.status, 200);
+    assert.match(page.headers['content-type'], /text\/html/);
+    assert.equal(page.headers['cache-control'], 'no-store');
+    assert.match(page.text, /<h1>英语入门 &amp; &lt;听说&gt;<\/h1>/);
+    assert.match(page.text, /练习&quot;&gt;&lt;script&gt;1&lt;\/script&gt;/);
+    assert.doesNotMatch(page.text, /<script>1|\/admin|\/account|\/manage|\/preview|document\.body/);
+    assert.match(page.text, /<iframe sandbox="allow-scripts"/);
+    assert.deepEqual([...page.text.matchAll(/href="#([^"]+)"/g)].map(m => m[1]), [second, first]);
+    assert.equal((await jsonFetch(publicUrl, {headers})).text, page.text);
+    const content = await jsonFetch(lesson);
+    assert.equal(content.text, html);
+    assert.match(content.headers['content-type'], /text\/html/);
+    assert.equal(content.headers['cache-control'], 'no-store');
+    assert.equal(content.headers['content-security-policy'], preview.headers['content-security-policy']);
+
+    const fileUrl = '/courseware/' + first;
+    assert.equal((await write('PUT', fileUrl, {title: ' '})).status, 400);
+    const renamed = await write('PUT', fileUrl, {title: '课件新名称'});
+    assert.equal(renamed.status, 200);
+    assert.equal(renamed.json.courseware.title, '课件新名称');
+    assert.equal(renamed.json.courseware.originalName, '小小英语探险家.html');
+    assert.equal((await jsonFetch(lesson)).text, html);
+    const replace = (name, body) => {
+        const form = new FormData();
+        form.append('title', '英语探险第二版');
+        form.append('file', new Blob([body], {type: 'text/html'}), name);
+        return fetch(baseUrl + api + fileUrl, {method: 'PUT', headers, body: form});
+    };
+    assert.equal((await replace('无效.html', 'not HTML')).status, 400);
+    assert.equal((await jsonFetch(lesson)).text, html);
+    const newHtml = '<html><body>第二版</body></html>';
+    const replacement = await replace('新版.html', newHtml);
+    assert.equal(replacement.status, 200);
+    assert.equal((await replacement.json()).courseware.originalName, '新版.html');
+    assert.equal((await jsonFetch(lesson)).text, newHtml);
+    assert.deepEqual((await jsonFetch(api + path)).json.course.lessons, [
+        {id: second, title: '复习'}, {id: first, title: '英语探险第二版'}
+    ]);
+
+    const other = await write('POST', '', {...published, coursewareIds: [second]});
+    const otherPath = '/' + other.json.course.id;
+    assert.equal((await jsonFetch(api + otherPath + '/lessons/' + first)).status, 404);
+    assert.equal((await write('PUT', path, draft)).status, 200);
+    assert.equal((await jsonFetch(lesson)).status, 404);
+    assert.equal((await jsonFetch(publicUrl)).status, 404);
+    assert.equal((await write('DELETE', path)).status, 200);
+    assert.equal((await write('DELETE', '/courseware/' + first)).status, 200);
+    assert.equal((await write('DELETE', '/courseware/' + second)).status, 409);
+    assert.equal((await write('DELETE', otherPath)).status, 200);
+    assert.equal((await write('DELETE', '/courseware/' + second)).status, 200);
 });
 
 test('4. 管理员封禁/改密即时吊销目标全端 Token，且严格保护最后一个管理员', async () => {

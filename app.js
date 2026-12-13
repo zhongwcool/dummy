@@ -73,6 +73,11 @@ app.get('/md/:id', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'md-view.html'));
 });
 
+app.get('/courses', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'courses.html'));
+});
+app.get('/courses/:id', require('./routes/coursePage'));
+
 app.get('/login', (req, res) => {
     res.redirect('/admin');
 });
@@ -117,6 +122,10 @@ app.get('/admin/md', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'admin-md.html'));
 });
 
+app.get(['/admin/courses', '/admin/courses/list', '/admin/courses/:id/outline'], (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'admin-courses.html'));
+});
+
 app.get('/admin/markdown', (req, res) => {
     res.redirect('/admin/md');
 });
@@ -149,6 +158,7 @@ const accountRouter = require('./routes/account');
 const updateRouter = require('./routes/update');
 const imageBedRouter = require('./routes/imageBed');
 const mdBedRouter = require('./routes/mdBed');
+const coursesRouter = require('./routes/courses');
 const statsRouter = require('./routes/stats');
 
 // 使用路由模块
@@ -157,6 +167,7 @@ app.use('/api/account', accountRouter);
 app.use('/api/update', updateRouter);
 app.use('/api/image', imageBedRouter);
 app.use('/api/md', mdBedRouter);
+app.use('/api/courses', coursesRouter);
 app.use('/api/stats', statsRouter);
 
 app.get('/api/version', (req, res) => {

@@ -50,7 +50,7 @@ docker compose up -d
 ```
 
 ```powershell
-# PostgreSQL 备份（账号、会话、应用版本、统计、文档元信息），输出到 ./backups/，默认保留 14 天
+# PostgreSQL 备份（账号、会话、应用版本、统计、课程、课件、文档元信息），输出到 ./backups/，默认保留 14 天
 .\deploy\backup-pg.ps1
 ```
 
@@ -178,7 +178,7 @@ sudo nginx -p deploy/nginx
 
 - [公网 IP HTTPS](docs/ip-https.md)
 - [数据存储](docs/storage.md)
-- [功能与管理接口](docs/features.md)（图床、MD、统计、用户管理）
+- [功能与管理接口](docs/features.md)（课程与课件、图床、MD、统计、用户管理）
 - [多端登录与 Passkey](docs/multi-client-auth.md)
 - [客户端统计上报](docs/client-stats.md)
 - [开发与环境变量](docs/development.md)

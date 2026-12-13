@@ -1,0 +1,121 @@
+import {enableCourseLinks} from './course-links.js?v=1';
+import {courseProgress, onProgressChange} from './course-progress.js?v=1';
+
+const $ = id => document.getElementById(id);
+const player = $('player');
+const list = $('lessons');
+const links = [...list.querySelectorAll('a')];
+const ids = links.map(link => link.hash.slice(1));
+const checks = [...list.querySelectorAll('input')];
+const progress = courseProgress(list.dataset.course, ids);
+const markLesson = $('markLesson');
+const share = document.querySelector('[data-copy-course]');
+const full = $('full');
+let current = -1;
+
+enableCourseLinks(document.querySelector('.topbar'));
+share.hidden = false;
+player.hidden = false;
+
+function renderMark() {
+    const done = progress.completed.has(ids[current]);
+    markLesson.setAttribute('aria-pressed', String(done));
+    markLesson.querySelector('span').textContent = done ? '已完成' : '标为完成';
+    markLesson.title = done ? '取消本课完成标记' : '将本课标为完成';
+}
+
+function renderProgress() {
+    checks.forEach((check, i) => {
+        check.checked = progress.completed.has(ids[i]);
+        check.parentElement.title = check.checked ? '取消完成标记' : '标为完成';
+    });
+    const count = progress.completed.size;
+    $('progress').textContent = count === ids.length ? '全部完成' : `已完成 ${count} / ${ids.length}`;
+    $('progressNote').hidden = !progress.persistent;
+    $('progressWarning').hidden = progress.persistent;
+    renderMark();
+}
+
+function mark(index, done) {
+    progress.mark(ids[index], done);
+    renderProgress();
+}
+
+checks.forEach((check, i) => {
+    check.onchange = () => mark(i, check.checked);
+});
+markLesson.onclick = () => mark(current, !progress.completed.has(ids[current]));
+onProgressChange(() => {
+    progress.refresh();
+    renderProgress();
+});
+
+function showLesson() {
+    const index = progress.startIndex(location.hash.slice(1));
+    if (current === index) return;
+    const link = links[index];
+    const title = link.querySelector('.name').textContent;
+    links[current]?.removeAttribute('aria-current');
+    link.setAttribute('aria-current', 'step');
+    $('position').textContent = `第 ${index + 1} 课`;
+    $('lessonTitle').textContent = title;
+    $('lessonTitle').title = title;
+    $('previous').disabled = index === 0;
+    $('next').disabled = index === links.length - 1;
+
+    // 换课时只创建当前课件的隔离窗口，避免 iframe 导航重复占用浏览器历史。
+    const frame = $('lessonFrame').content.firstElementChild.cloneNode();
+    frame.title = title;
+    frame.src = `/api/courses/${list.dataset.course}/lessons/${ids[index]}`;
+    $('stage').replaceChildren(frame);
+    current = index;
+    renderMark();
+
+    const row = link.getBoundingClientRect();
+    const box = list.getBoundingClientRect();
+    if (row.top < box.top || row.bottom > box.bottom) {
+        list.scrollTop += row.top - box.top - (box.height - row.height) / 2;
+    }
+}
+
+function focusPlayer() {
+    const rect = player.getBoundingClientRect();
+    if (rect.top < 0 || rect.top > window.innerHeight / 2 || rect.bottom > window.innerHeight) {
+        player.scrollIntoView({block: 'start'});
+    }
+}
+
+$('previous').onclick = () => links[current - 1].click();
+$('next').onclick = () => links[current + 1].click();
+list.addEventListener('click', event => {
+    if (event.target.closest('a') && !event.ctrlKey && !event.metaKey && !event.shiftKey) focusPlayer();
+});
+window.addEventListener('hashchange', showLesson);
+showLesson();
+renderProgress();
+if (location.hash || current > 0) focusPlayer();
+
+function setPresentation(active) {
+    document.body.classList.toggle('presenting', active);
+    full.querySelector('span').textContent = active ? '退出全屏' : '全屏授课';
+}
+
+full.onclick = async () => {
+    if (document.fullscreenElement === player) return document.exitFullscreen();
+    if (document.body.classList.contains('presenting')) return setPresentation(false);
+    if (document.fullscreenEnabled) {
+        try {
+            await player.requestFullscreen();
+            return;
+        } catch {
+            // 不支持原生全屏时，授课区仍可铺满浏览器视口。
+        }
+    }
+    setPresentation(true);
+};
+document.addEventListener('fullscreenchange', () => {
+    setPresentation(document.fullscreenElement === player);
+});
+document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !document.fullscreenElement) setPresentation(false);
+});
