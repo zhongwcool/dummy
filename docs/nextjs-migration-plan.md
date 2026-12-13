@@ -51,17 +51,17 @@
 
 ## 2. 目标技术栈选型
 
-| 维度                  | 选型方案                                                                                                                 | 选用理由与兼容要点                                                                                                                |
-|:----------------------|:-------------------------------------------------------------------------------------------------------------------------|:----------------------------------------------------------------------------------------------------------------------------------|
-| **全栈框架**          | **Next.js 15+ (App Router)** + React 19 + TypeScript 5                                                                   | RSC 服务端直查 PG，公开页（`/apps`、`/details`、`/md/:id`）原生 SSR；`output: 'standalone'` 镜像体积小、内存可控                  |
-| **样式与组件**        | **Tailwind CSS v4** + **shadcn/ui** + `lucide-react` + `sonner`                                                          | 源码可控、无黑盒升级风险；`sonner` 精准承接现有统计页「5 秒可撤销删除 Toast」交互                                                 |
-| **数据可视化**        | **Recharts** + **TanStack Table**                                                                                        | 承接 `/admin/stats` 活跃/启动趋势图、平台/版本分布图与设备明细筛选分页                                                            |
-| **认证与会话**        | `better-auth` + `better-auth/next-js` + `better-auth/react` + `@better-auth/passkey` + `bcryptjs` + `ipaddr.js`          | 与 Phase 1 同源同库；仅追加 `nextCookies()` 插件，前端用 `useSession()` 替代手写 `admin-common.js`                                |
-| **ORM 与数据库**      | **Drizzle ORM** + `drizzle-kit` + `pg` (`Pool`)                                                                          | 轻量零引擎二进制（避免 Prisma 额外查询引擎开销），支持 PostgreSQL 原生复合主键、部分唯一索引（`WHERE`）与 `ON CONFLICT DO UPDATE` |
-| **Markdown 渲染**     | `react-markdown` + `remark-gfm` + `remark-math` + `rehype-katex` + `shiki` + `mermaid`                                   | 完整复刻现有 `public/js/md-renderer.js` 的 GFM、GitHub Alerts、KaTeX 公式、代码高亮、Mermaid 图表与自动目录 TOC                   |
-| **大文件与 APK 解析** | Node Web Streams + `busboy`（流式落盘 + 边写边算 MD5） + `app-info-parser` 或 `yauzl` + `@devicefarmer/adbkit-apkreader` | **移除旧依赖 `node-apk-parser`**（存在老旧 `debug` 安全隐患）；100MB APK 流式上传内存占用 `< 20MB`                                |
-| **后台定时任务**      | Next.js `src/instrumentation.ts`（`register()`）                                                                         | 单容器进程内承接每小时统计维护（`runMaintenance`）与公网 IP 证书续签（`ipHttps.renewIfNeeded`），无需额外引入 Redis/队列          |
-| **校验与测试**        | `zod` + `vitest` + Playwright（可选 E2E）                                                                                | 路由入参强校验；沿用并扩展现有 `tests/auth.test.js` 接口契约用例，保证迁移期回归零破坏                                            |
+| 维度                  | 选型方案                                                                                                        | 选用理由与兼容要点                                                                                                                |
+|:----------------------|:----------------------------------------------------------------------------------------------------------------|:----------------------------------------------------------------------------------------------------------------------------------|
+| **全栈框架**          | **Next.js 15+ (App Router)** + React 19 + TypeScript 5                                                          | RSC 服务端直查 PG，公开页（`/apps`、`/details`、`/md/:id`）原生 SSR；`output: 'standalone'` 镜像体积小、内存可控                  |
+| **样式与组件**        | **Tailwind CSS v4** + **shadcn/ui** + `lucide-react` + `sonner`                                                 | 源码可控、无黑盒升级风险；`sonner` 精准承接现有统计页「5 秒可撤销删除 Toast」交互                                                 |
+| **数据可视化**        | **Recharts** + **TanStack Table**                                                                               | 承接 `/admin/stats` 活跃/启动趋势图、平台/版本分布图与设备明细筛选分页                                                            |
+| **认证与会话**        | `better-auth` + `better-auth/next-js` + `better-auth/react` + `@better-auth/passkey` + `bcryptjs` + `ipaddr.js` | 与 Phase 1 同源同库；仅追加 `nextCookies()` 插件，前端用 `useSession()` 替代手写 `admin-common.js`                                |
+| **ORM 与数据库**      | **Drizzle ORM** + `drizzle-kit` + `pg` (`Pool`)                                                                 | 轻量零引擎二进制（避免 Prisma 额外查询引擎开销），支持 PostgreSQL 原生复合主键、部分唯一索引（`WHERE`）与 `ON CONFLICT DO UPDATE` |
+| **Markdown 渲染**     | `react-markdown` + `remark-gfm` + `remark-math` + `rehype-katex` + `shiki` + `mermaid`                          | 完整复刻现有 `public/js/md-renderer.js` 的 GFM、GitHub Alerts、KaTeX 公式、代码高亮、Mermaid 图表与自动目录 TOC                   |
+| **大文件与 APK 解析** | Node Web Streams + `busboy`（流式落盘 + 边写边算 MD5），沿用 `@devicefarmer/adbkit-apkreader` 异步读取清单      | 保留包名、版本号和版本名称的自动识别，100MB APK 流式上传内存占用目标 `< 20MB`                                                     |
+| **后台定时任务**      | Next.js `src/instrumentation.ts`（`register()`）                                                                | 单容器进程内承接每小时统计维护（`runMaintenance`）与公网 IP 证书续签（`ipHttps.renewIfNeeded`），无需额外引入 Redis/队列          |
+| **校验与测试**        | `zod` + `vitest` + Playwright（可选 E2E）                                                                       | 路由入参强校验；沿用并扩展现有 `tests/auth.test.js` 接口契约用例，保证迁移期回归零破坏                                            |
 
 ---
 

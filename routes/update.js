@@ -8,12 +8,8 @@ const upload = require('../middleware/fileUpload');
 const assetUpload = require('../middleware/appAssetUpload');
 const {verifyToken, checkRole} = require('../middleware/auth');
 const {OPERATOR_ROLES} = require('../utils/roles');
-const ApkReader = require('node-apk-parser');
+const ApkReader = require('@devicefarmer/adbkit-apkreader');
 const appsDb = require('../utils/appsDb');
-
-// 警告：node-apk-parser 依赖了不安全的 debug 版本
-// 建议在生产环境中使用手动输入版本信息的方式
-// TODO: 考虑使用其他 APK 解析方案或手动输入版本信息
 
 const appAssetsDir = path.join(__dirname, '../public/app-assets');
 const apkFilesDir = path.join(__dirname, '../public/files');
@@ -91,25 +87,15 @@ function deleteApkFile(downloadUrl) {
     }
 }
 
-const readApkInfo = async (filePath) => {
-    try {
-        console.log(`尝试读取APK文件: ${filePath}`);
-        const reader = ApkReader.readFile(filePath);
-        const manifest = reader.readManifestSync();
-        console.log('成功读取AndroidManifest.xml');
-        console.log('清单内容:', JSON.stringify(manifest, null, 2));
-
-        return {
-            versionName: manifest.versionName,
-            versionCode: manifest.versionCode,
-            packageName: manifest.package
-        };
-    } catch (error) {
-        console.error('读取APK信息失败:', error);
-        console.error('错误堆栈:', error.stack);
-        throw new Error(`无法读取APK文件信息: ${error.message}`);
-    }
-};
+async function readApkInfo(filePath) {
+    const reader = await ApkReader.open(filePath);
+    const manifest = await reader.readManifest();
+    return {
+        versionName: manifest.versionName,
+        versionCode: manifest.versionCode,
+        packageName: manifest.package
+    };
+}
 
 /**
  * @route   GET /api/update/apps
@@ -219,10 +205,6 @@ router.get('/', async (req, res) => {
  */
 router.post('/upload', verifyToken, checkRole(OPERATOR_ROLES), upload.single('apk'), async (req, res) => {
     try {
-        console.log('收到上传请求');
-        console.log('请求体:', req.body);
-        console.log('文件信息:', req.file);
-
         if (!req.file) {
             console.error('没有上传文件或文件类型不正确');
             return res.status(400).json({error: '没有上传文件或文件类型不正确'});
@@ -254,10 +236,9 @@ router.post('/upload', verifyToken, checkRole(OPERATOR_ROLES), upload.single('ap
             try {
                 apkInfo = await readApkInfo(filePath);
             } catch (error) {
+                console.error('读取 APK 清单失败', error.message);
                 safeUnlink(filePath);
-                return res.status(400).json({
-                    error: '无法读取APK文件信息，请使用手动输入版本信息选项'
-                });
+                return res.status(400).json({error: '无法读取 APK 清单，请检查安装包是否完整有效'});
             }
         }
 

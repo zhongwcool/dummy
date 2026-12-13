@@ -290,6 +290,48 @@ test('3. 网页 Cookie + Android 手机 App + Windows 电脑客户端三端并�
     assert.equal(webCheck.status, 200);
 });
 
+test('APK 上传从二进制清单读取版本，兼容手动填写并清理损坏的文件', async t => {
+    const login = await jsonFetch('/api/auth/sign-in/username', {
+        method: 'POST', body: {username: 'admin', password: 'LegacyAdmin123!'}
+    });
+    assert.equal(login.status, 200);
+    const uploadDir = fs.mkdtempSync(path.join(TEMP_DATA_DIR, 'apk-'));
+    // 确保测试文件不会写入正在提供下载的 public/files。
+    t.mock.method(require('../middleware/fileUpload').storage, 'getDestination',
+        (_req, _file, callback) => callback(null, uploadDir));
+
+    async function uploadApk(bytes, fields = {}) {
+        const form = new FormData();
+        form.append('apk', new Blob([bytes], {type: 'application/vnd.android.package-archive'}), 'test.apk');
+        form.append('updateDescription', '版本测试');
+        for (const [key, value] of Object.entries(fields)) form.append(key, value);
+        const response = await fetch(baseUrl + '/api/update/upload', {
+            method: 'POST', headers: {Cookie: login.cookie}, body: form
+        });
+        return {status: response.status, ...await response.json()};
+    }
+
+    assert.equal((await uploadApk('not an apk')).status, 400);
+    assert.deepEqual(fs.readdirSync(uploadDir), []);
+
+    // 自制的最小 ZIP 仅包含 AndroidManifest.xml，没有可执行代码。
+    const bytes = fs.readFileSync(path.join(__dirname, 'fixtures', 'manifest-only.apk'));
+    const auto = await uploadApk(bytes);
+    assert.equal(auto.status, 201);
+    assert.equal(auto.version.packageName, 'com.example.upload');
+    assert.equal(auto.version.versionCode, 42);
+    assert.equal(auto.version.versionName, '2.3.0-beta');
+    assert.equal(auto.version.fileSize, bytes.length);
+    const latest = await jsonFetch('/api/update/check?packageName=com.example.upload');
+    assert.deepEqual(latest.json, auto.version);
+
+    const manual = await uploadApk(bytes, {packageName: 'com.example.manual', versionCode: '10', versionName: '1.0'});
+    assert.equal(manual.status, 201);
+    assert.equal(manual.version.packageName, 'com.example.manual');
+    assert.equal(manual.version.versionCode, 10);
+    assert.equal(manual.version.versionName, '1.0');
+});
+
 test('课程管理仅限 admin，鉴权先于文件接收和课程写入', async () => {
     const login = await jsonFetch('/api/auth/sign-in/username', {
         method: 'POST', body: {username: 'alice', password: 'AlicePass123!'}
