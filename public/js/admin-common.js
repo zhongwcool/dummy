@@ -412,18 +412,106 @@ async function requireAdminAuth(allowedRoles) {
 }
 
 function fillAuthBar() {
+    const root = document.querySelector('.account-menu');
     const user = getUser();
-    const el = document.getElementById('currentUser');
-    if (el) {
-        const label = (user && (user.displayName || user.username)) || '已登录';
-        el.textContent = user && user.role ? `${label} (${user.role})` : label;
-    }
-    const logoutBtn = document.getElementById('logoutBtn');
-    if (logoutBtn && !logoutBtn.dataset.boundLogout) {
-        logoutBtn.dataset.boundLogout = '1';
-        logoutBtn.addEventListener('click', logout);
+    if (root && user) {
+        if (!root.querySelector('.account-menu-trigger')) {
+            bindAccountMenu(root);
+        }
+        const roles = {admin: '系统管理员', user: '内部运营', guest: '受限访客', member: '普通用户'};
+        const label = user.displayName?.trim() || user.username || '已登录';
+        const role = roles[user.role] || '普通用户';
+        const initial = Array.from(label)[0].toUpperCase();
+        root.querySelectorAll('.account-avatar').forEach(el => {
+            el.textContent = initial;
+        });
+        root.querySelectorAll('.account-name').forEach(el => {
+            el.textContent = label;
+            el.title = label;
+        });
+        root.querySelector('.account-menu-trigger').setAttribute('aria-label', `账户菜单，${label}，${role}`);
+        root.querySelector('.account-role').textContent = role;
+        const login = root.querySelector('.account-login');
+        login.hidden = !user.username || user.username === label;
+        login.textContent = login.hidden ? '' : '@' + user.username;
+        login.title = login.textContent;
     }
     fillServiceVersion();
+}
+
+function bindAccountMenu(root) {
+    root.innerHTML = `
+        <button type="button" class="account-menu-trigger" aria-expanded="false" aria-controls="accountMenu">
+            <span class="account-avatar" aria-hidden="true"></span>
+            <span class="account-name" id="currentUser" dir="auto"></span>
+            <svg class="account-menu-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="account-menu-pop" id="accountMenu" role="group" aria-label="账户操作" hidden>
+            <div class="account-summary">
+                <span class="account-avatar" aria-hidden="true"></span>
+                <div class="account-info">
+                    <strong class="account-name" dir="auto"></strong>
+                    <div class="account-meta">
+                        <span class="account-role"></span>
+                        <span class="account-login"></span>
+                    </div>
+                </div>
+            </div>
+            <a class="account-action" href="/admin/account">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="2.5" y="4" width="17" height="12" rx="2"/>
+                    <path d="M6 20h7m-3-4v4"/>
+                    <rect x="15" y="9" width="6.5" height="12" rx="1.5" fill="white"/>
+                    <path d="M18 18.5h.5"/>
+                </svg>
+                账号与设备
+                <svg class="account-next" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            </a>
+            <button class="account-action account-logout" type="button" id="logoutBtn">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5m0-8h11m-5-5 5 5-5 5"/>
+                </svg>
+                退出登录
+            </button>
+        </div>`;
+    const trigger = root.querySelector('.account-menu-trigger');
+    const menu = root.querySelector('.account-menu-pop');
+    const actions = [...menu.querySelectorAll('.account-action')];
+    if (location.pathname === '/account' || location.pathname === '/admin/account') {
+        menu.querySelector('a').href = '#profileForm';
+    }
+
+    function setOpen(open) {
+        menu.hidden = !open;
+        trigger.setAttribute('aria-expanded', String(open));
+    }
+
+    trigger.addEventListener('click', () => {
+        trigger.focus({preventScroll: true});
+        setOpen(menu.hidden);
+    });
+    menu.querySelector('a').addEventListener('click', () => setOpen(false));
+    menu.querySelector('#logoutBtn').addEventListener('click', logout);
+
+    function closeOutside(event) {
+        if (!menu.hidden && !root.contains(event.target)) setOpen(false);
+    }
+
+    document.addEventListener('click', closeOutside);
+    document.addEventListener('focusin', closeOutside);
+    root.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !menu.hidden) {
+            setOpen(false);
+            trigger.focus();
+        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            setOpen(true);
+            const step = event.key === 'ArrowDown' ? 1 : -1;
+            const index = actions.indexOf(document.activeElement);
+            const next = index < 0 ? (step > 0 ? 0 : -1) : (index + step) % actions.length;
+            actions.at(next).focus();
+        }
+    });
 }
 
 let serviceVersionPromise;

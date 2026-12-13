@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>课程与课件 · 控制台</title>
-    <link href="/css/admin.css" rel="stylesheet">
-    <link href="/css/courses.css?v=6" rel="stylesheet">
+    <link href="/css/admin.css?v=account3" rel="stylesheet">
+    <link href="/css/courses.css?v=8" rel="stylesheet">
     <link href="/css/admin-courses.css?v=5" rel="stylesheet">
 </head>
 <body>
@@ -29,10 +29,9 @@
     <header class="admin-header">
         <h1>课程与课件</h1>
         <nav class="admin-actions">
-            <span id="currentUser"></span>
             <a class="btn" href="/courses" target="_blank" rel="noopener">课程中心 ↗</a>
             <a class="btn" href="/admin">管理首页</a>
-            <button class="btn" id="logoutBtn">退出</button>
+            <div class="account-menu"></div>
         </nav>
     </header>
     <nav id="tabs" aria-label="管理模块" hidden>
@@ -220,7 +219,7 @@
     </div>
     <iframe title="课件预览" sandbox="allow-scripts" allow="fullscreen *" referrerpolicy="no-referrer"></iframe>
 </dialog>
-<script src="/js/admin-common.js"></script>
+<script src="/js/admin-common.js?v=account2"></script>
 <script type="module" src="/js/admin-courses.js?v=5"></script>
 </body>
 </html>

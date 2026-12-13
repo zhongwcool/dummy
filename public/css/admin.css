@@ -84,18 +84,209 @@ body::before {
 }
 
 .admin-actions {
+    --action-height: 2.25rem;
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     flex-shrink: 0;
-    gap: 0.65rem;
+    max-width: 100%;
+    gap: 0.625rem;
 }
 
-.admin-actions #currentUser {
-    max-width: 8.5rem;
+.admin-actions .btn,
+.account-menu .account-menu-trigger {
+    min-height: var(--action-height);
+    font-size: .875rem;
+    font-weight: 400;
+    line-height: 1.5;
+}
+
+.admin-actions .btn-light,
+.account-menu .account-menu-trigger {
+    background: rgba(255, 255, 255, .88);
+    color: var(--ink);
+}
+
+.account-menu {
+    position: relative;
+    flex: none;
+    margin-left: auto;
+    color: #202a40;
+    font-size: 14px;
+    line-height: 1.45;
+}
+
+.account-menu [hidden] {
+    display: none;
+}
+
+.account-menu svg {
+    flex: none;
+    width: 19px;
+    height: 19px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.account-menu .account-menu-trigger {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    max-width: min(210px, 58vw);
+    padding: 0 11px 0 5px;
+    border: 0;
+    border-radius: 999px;
+    box-shadow: var(--shadow-low);
+    font-family: inherit;
+    cursor: pointer;
+    transition: background-color .2s, box-shadow .2s;
+}
+
+.admin-actions .btn-light:hover,
+.account-menu .account-menu-trigger:is(:hover, [aria-expanded="true"]) {
+    background: #fff;
+    color: var(--ink);
+    box-shadow: var(--shadow-mid);
+}
+
+.account-menu :is(button, a):focus-visible {
+    outline: 3px solid #8fa6ff;
+    outline-offset: 2px;
+}
+
+.account-avatar {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: calc(var(--action-height) - 10px);
+    height: calc(var(--action-height) - 10px);
+    border-radius: 50%;
+    background: #e8edfa;
+    color: #435581;
+    font-size: .8125rem;
+    font-weight: 600;
+}
+
+.account-menu .account-name {
+    display: block;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.account-menu .account-menu-caret,
+.account-menu .account-next {
+    width: 14px;
+    height: 14px;
+    color: #657084;
+    transition: transform .18s var(--ease);
+}
+
+.account-menu-trigger[aria-expanded="true"] .account-menu-caret {
+    transform: rotate(180deg);
+}
+
+.account-menu .account-next {
+    margin-left: auto;
+}
+
+.account-menu-pop {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 10px);
+    z-index: 50;
+    width: min(256px, 100vw - 28px);
+    padding: 7px;
+    border: 1px solid #dfe5f0;
+    border-radius: 18px;
+    background: #fff;
+    box-shadow: 0 16px 45px #1729521a, 0 3px 10px #17295209;
+}
+
+.account-summary {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 12px;
+    margin-bottom: 6px;
+    border-radius: 12px;
+    background: linear-gradient(110deg, #edf1ff, #f6f8ff);
+}
+
+.account-summary .account-avatar {
+    width: 44px;
+    height: 44px;
+    background: #dce5fc;
+    color: #3d508c;
+    font-size: 20px;
+    font-weight: 650;
+    box-shadow: 0 0 0 2px white, 0 3px 8px #344ec72b;
+}
+
+.account-info {
+    min-width: 0;
+}
+
+.account-summary .account-name {
+    font-size: 16px;
+    font-weight: 650;
+    color: #1d2942;
+}
+
+.account-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 3px;
+    font-size: 12px;
+}
+
+.account-role {
+    color: #4256be;
+    font-weight: 550;
+    flex: none;
+}
+
+.account-login {
+    color: #62708b;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.account-menu .account-action {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    width: 100%;
+    padding: 12px 14px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: #2d3b53;
+    font: inherit;
+    font-weight: 500;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.account-menu .account-action:hover {
+    color: #2b47bb;
+    background: #f2f5ff;
+}
+
+.account-menu .account-logout {
+    color: #b23948;
+}
+
+.account-menu .account-logout:hover {
+    color: #a52736;
+    background: #fff1f2;
 }
 
 .admin-actions .btn,
@@ -1961,20 +2152,55 @@ h2.stats-platform-group-title span {
     }
 
     .admin-actions {
+        --action-height: 40px;
         width: 100%;
-        flex-wrap: nowrap;
+        flex-wrap: wrap;
         justify-content: flex-start;
         align-items: center;
         gap: 0.5rem;
     }
 
-    .admin-actions #currentUser {
-        display: inline-flex;
+    .dashboard-shell .admin-header {
+        flex-direction: row;
         align-items: center;
-        flex: 0 1 auto;
-        min-width: 0;
-        max-width: 9rem;
+    }
+
+    .dashboard-shell .admin-actions {
+        width: auto;
+    }
+
+    .page-shell .admin-header:has(.account-menu) {
+        position: relative;
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .page-shell .admin-header:has(.account-menu) h1 {
+        display: flex;
+        align-items: center;
         min-height: 40px;
+        padding-right: 78px;
+    }
+
+    .page-shell .admin-actions:has(.account-menu) {
+        width: 100%;
+        justify-content: flex-start;
+    }
+
+    .page-shell .admin-header .account-menu {
+        position: absolute;
+        top: 0;
+        right: 0;
+        z-index: 50;
+    }
+
+    .page-shell .account-menu-trigger .account-name {
+        display: none;
+    }
+
+    .page-shell .account-menu .account-menu-trigger {
+        gap: 4px;
+        padding-right: 7px;
     }
 
     .admin-actions .btn,
@@ -2202,9 +2428,8 @@ h2.stats-platform-group-title span {
         flex-shrink: 0;
     }
 
-    .admin-actions #currentUser {
-        flex: 0 1 auto;
-        max-width: 8rem;
+    .admin-header:has(.account-menu), .admin-actions:has(.account-menu) {
+        flex-wrap: wrap;
     }
 
     .stats-header-left {

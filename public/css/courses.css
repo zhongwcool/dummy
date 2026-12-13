@@ -11,14 +11,6 @@ body {
     line-height: 1.55;
 }
 
-.service-footer {
-    position: static;
-}
-
-.page-shell {
-    padding-bottom: 1.5rem;
-}
-
 main.page-shell .admin-header {
     flex-direction: row;
     align-items: center;
@@ -33,7 +25,7 @@ a {
     text-decoration: none;
 }
 
-small, #currentUser {
+small {
     color: #60697a;
     font-size: 13px;
     font-weight: 400;
@@ -301,10 +293,6 @@ iframe {
     .admin-actions .btn, button, .btn {
         padding: 7px 10px;
         font-size: 13px;
-    }
-
-    .admin-actions #currentUser {
-        width: auto;
     }
 
     .item-list button {
