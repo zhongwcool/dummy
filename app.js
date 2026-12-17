@@ -1,6 +1,7 @@
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
+const fs = require('fs');
 const path = require('path');
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -260,9 +261,22 @@ async function startServer(listenPort = PORT, options = {}) {
     });
 }
 
+function writeStartupErrorLog(label, error) {
+    try {
+        const logsDir = path.join(__dirname, 'logs');
+        fs.mkdirSync(logsDir, {recursive: true});
+        const detail = error && error.stack ? error.stack : String(error);
+        const line = `[${new Date().toISOString()}] ${label}: ${detail}\n`;
+        fs.appendFileSync(path.join(logsDir, 'startup-error.log'), line, 'utf8');
+    } catch (_) {
+        // ignore log write failures
+    }
+}
+
 if (require.main === module) {
     startServer().catch((error) => {
         console.error('服务器启动失败:', error);
+        writeStartupErrorLog('服务器启动失败', error);
         process.exit(1);
     });
 }

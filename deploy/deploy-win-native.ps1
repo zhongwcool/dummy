@@ -241,42 +241,127 @@ function Get-HostNodePidsOnPort {
     return $result
 }
 
-function Stop-NativeServices {
-    param([int]$AppPort)
-
-    foreach ($taskName in @($NginxTaskName, $NodeTaskName)) {
-        $task = try { Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue } catch { $null }
-        if ($task) {
-            try {
-                Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
-            } catch {
-                # ignore if not running
-            }
+function Invoke-LocalRest {
+    param(
+        [string]$Uri,
+        [int]$TimeoutSec = 3
+    )
+    $irmCmd = Get-Command Invoke-RestMethod
+    if ($irmCmd.Parameters.ContainsKey('NoProxy')) {
+        return Invoke-RestMethod -Uri $Uri -TimeoutSec $TimeoutSec -NoProxy
+    }
+    $req = [System.Net.HttpWebRequest]::Create($Uri)
+    $req.Method = 'GET'
+    $req.Timeout = $TimeoutSec * 1000
+    $req.ReadWriteTimeout = $TimeoutSec * 1000
+    $req.Proxy = $null
+    $resp = $req.GetResponse()
+    try {
+        $reader = New-Object System.IO.StreamReader($resp.GetResponseStream(), [System.Text.Encoding]::UTF8)
+        try {
+            $body = $reader.ReadToEnd()
+        } finally {
+            $reader.Dispose()
         }
+        if (-not $body) { return $null }
+        return ($body | ConvertFrom-Json)
+    } finally {
+        $resp.Dispose()
+    }
+}
+
+function Wait-TaskNotRunning {
+    param(
+        [string]$TaskName,
+        [int]$TimeoutSec = 8
+    )
+    $deadline = (Get-Date).AddSeconds($TimeoutSec)
+    while ((Get-Date) -lt $deadline) {
+        $task = try { Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue } catch { $null }
+        if (-not $task -or $task.State -ne 'Running') {
+            return $true
+        }
+        Start-Sleep -Milliseconds 300
+    }
+    return $false
+}
+
+function Stop-NginxService {
+    $task = try { Get-ScheduledTask -TaskName $NginxTaskName -ErrorAction SilentlyContinue } catch { $null }
+    if ($task) {
+        try { Stop-ScheduledTask -TaskName $NginxTaskName -ErrorAction SilentlyContinue } catch { }
+        $null = Wait-TaskNotRunning -TaskName $NginxTaskName -TimeoutSec 5
     }
 
-    $runningNginx = Get-Process -Name 'nginx' -ErrorAction SilentlyContinue
-    if ($runningNginx) {
+    $runningNginx = @(Get-Process -Name 'nginx' -ErrorAction SilentlyContinue)
+    if ($runningNginx.Count -gt 0) {
         if (Test-Path $NginxExe) {
+            $prevEap = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
             try {
-                & $NginxExe -p $NginxDir -c conf/nginx.conf -s quit 2>$null
-                Start-Sleep -Milliseconds 500
-            } catch {
-                # fallback to Stop-Process
+                $null = & $NginxExe -p $NginxDir -c conf/nginx.conf -s quit 2>&1
+            } finally {
+                $ErrorActionPreference = $prevEap
             }
+            Start-Sleep -Milliseconds 400
         }
-        $stillNginx = Get-Process -Name 'nginx' -ErrorAction SilentlyContinue
-        if ($stillNginx) {
+        $stillNginx = @(Get-Process -Name 'nginx' -ErrorAction SilentlyContinue)
+        if ($stillNginx.Count -gt 0) {
             Stop-Process -Name 'nginx' -Force -ErrorAction SilentlyContinue
+        }
+        $deadline = (Get-Date).AddSeconds(5)
+        while ((Get-Date) -lt $deadline) {
+            if (@(Get-Process -Name 'nginx' -ErrorAction SilentlyContinue).Count -eq 0) { break }
+            Start-Sleep -Milliseconds 200
         }
         Write-Host '  Stopped host nginx.exe.' -ForegroundColor Yellow
     }
 
-    $nodePids = Get-HostNodePidsOnPort -Port $AppPort
-    foreach ($procId in $nodePids) {
+    $pidFile = Join-Path $NginxDir 'logs\nginx.pid'
+    if (Test-Path $pidFile) {
+        Remove-Item -Path $pidFile -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Stop-NodeService {
+    param([int]$AppPort)
+
+    $task = try { Get-ScheduledTask -TaskName $NodeTaskName -ErrorAction SilentlyContinue } catch { $null }
+    if ($task) {
+        try { Stop-ScheduledTask -TaskName $NodeTaskName -ErrorAction SilentlyContinue } catch { }
+        $null = Wait-TaskNotRunning -TaskName $NodeTaskName -TimeoutSec 6
+    }
+
+    $stoppedAny = $false
+    foreach ($procId in @(Get-HostNodePidsOnPort -Port $AppPort)) {
         Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
         Write-Host "  Stopped host node.exe (PID $procId) on port $AppPort." -ForegroundColor Yellow
+        $stoppedAny = $true
     }
+
+    $repoNodeProcs = @(try {
+        Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue |
+            Where-Object { $_.CommandLine -and $_.CommandLine -like '*app.js*' -and $_.CommandLine -like "*$RepoRoot*" }
+    } catch { })
+    foreach ($p in $repoNodeProcs) {
+        Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
+        $stoppedAny = $true
+    }
+
+    if ($stoppedAny -or $task) {
+        $deadline = (Get-Date).AddSeconds(6)
+        while ((Get-Date) -lt $deadline) {
+            if (@(Get-HostNodePidsOnPort -Port $AppPort).Count -eq 0) { break }
+            Start-Sleep -Milliseconds 250
+        }
+        $null = Wait-TaskNotRunning -TaskName $NodeTaskName -TimeoutSec 4
+    }
+}
+
+function Stop-NativeServices {
+    param([int]$AppPort)
+    Stop-NginxService
+    Stop-NodeService -AppPort $AppPort
 }
 
 function Register-SystemTask {
@@ -370,7 +455,7 @@ function Show-NativeStatus {
 
     foreach ($probeUrl in @("http://127.0.0.1/api/version", "http://127.0.0.1:$AppPort/api/version")) {
         try {
-            $v = Invoke-RestMethod -Uri $probeUrl -TimeoutSec 2
+            $v = Invoke-LocalRest -Uri $probeUrl -TimeoutSec 2
             if ($v -and $v.PSObject.Properties['display'] -and $v.display) {
                 Write-Host ("Live Endpoint   : $probeUrl -> OK ($($v.display))") -ForegroundColor Green
                 break
@@ -601,6 +686,9 @@ try {
         Write-Host '  Skipping git pull (pass -Pull to auto-pull).' -ForegroundColor Gray
     }
 
+    # Stop running Node before npm ci/install to avoid Windows file locks inside node_modules
+    Stop-NodeService -AppPort $appPort
+
     $npmCmd = Get-Command npm.cmd -ErrorAction SilentlyContinue
     if (-not $npmCmd) { $npmCmd = Get-Command npm -ErrorAction SilentlyContinue }
     if (-not $npmCmd) { throw 'npm not found in PATH.' }
@@ -620,14 +708,8 @@ try {
 
     Write-Host "[5/7] Starting Node.js backend on port $appPort..." -ForegroundColor Cyan
     $isAdmin = Test-IsAdmin
-    $existingTask = Get-ScheduledTask -TaskName $NodeTaskName -ErrorAction SilentlyContinue
-    if ($existingTask) {
-        Stop-ScheduledTask -TaskName $NodeTaskName -ErrorAction SilentlyContinue
-    }
-    foreach ($procId in (Get-HostNodePidsOnPort -Port $appPort)) {
-        Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
-        Start-Sleep -Milliseconds 400
-    }
+    $nodeStartTime = Get-Date
+    Stop-NodeService -AppPort $appPort
 
     if ($isAdmin) {
         Register-SystemTask `
@@ -637,6 +719,11 @@ try {
             -Argument 'app.js' `
             -WorkingDirectory $RepoRoot
         Start-ScheduledTask -TaskName $NodeTaskName
+        Start-Sleep -Milliseconds 600
+        $startedTask = try { Get-ScheduledTask -TaskName $NodeTaskName -ErrorAction SilentlyContinue } catch { $null }
+        if ($startedTask -and $startedTask.State -ne 'Running' -and @(Get-HostNodePidsOnPort -Port $appPort).Count -eq 0) {
+            Start-ScheduledTask -TaskName $NodeTaskName
+        }
         Remove-FirewallRule -RuleName "Dummy Node (TCP-In $appPort)"
         Ensure-FirewallRule -RuleName 'Dummy Web HTTP (TCP-In 80)' -Port 80
         Ensure-FirewallRule -RuleName 'Dummy Web HTTPS (TCP-In 443)' -Port 443
@@ -649,8 +736,15 @@ try {
     Write-Host '[6/7] Checking and starting host deploy/nginx/nginx.exe...' -ForegroundColor Cyan
     $nginxActive = $false
     if (Test-Path $NginxExe) {
-        $testOut = & $NginxExe -p $NginxDir -c conf/nginx.conf -t 2>&1
-        if ($LASTEXITCODE -ne 0) {
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            $testOut = & $NginxExe -p $NginxDir -c conf/nginx.conf -t 2>&1
+            $testExit = $LASTEXITCODE
+        } finally {
+            $ErrorActionPreference = $prevEap
+        }
+        if ($testExit -ne 0) {
             throw "Nginx config validation failed: $testOut"
         }
         if ($isAdmin) {
@@ -661,11 +755,38 @@ try {
                 -Argument "-p `"$NginxDir`" -c conf/nginx.conf" `
                 -WorkingDirectory $NginxDir
         }
-        $runningNginx = Get-Process -Name 'nginx' -ErrorAction SilentlyContinue
-        if ($runningNginx) {
-            & $NginxExe -p $NginxDir -c conf/nginx.conf -s reload
-            Write-Host '  Reloaded running host nginx.exe.' -ForegroundColor Green
+        $runningNginx = @(Get-Process -Name 'nginx' -ErrorAction SilentlyContinue)
+        if ($runningNginx.Count -gt 0) {
+            $reloaded = $false
+            $nginxTask = if ($isAdmin) { try { Get-ScheduledTask -TaskName $NginxTaskName -ErrorAction SilentlyContinue } catch { $null } } else { $null }
+            # nginx started by SYSTEM scheduled task rejects Administrator's OpenEvent("Global\ngx_reload_*") with Access Denied
+            if (-not ($nginxTask -and $nginxTask.State -eq 'Running')) {
+                $prevEap = $ErrorActionPreference
+                $ErrorActionPreference = 'Continue'
+                try {
+                    $null = & $NginxExe -p $NginxDir -c conf/nginx.conf -s reload 2>&1
+                    if ($LASTEXITCODE -eq 0) { $reloaded = $true }
+                } finally {
+                    $ErrorActionPreference = $prevEap
+                }
+            }
+            if ($reloaded) {
+                Write-Host '  Reloaded running host nginx.exe.' -ForegroundColor Green
+            } else {
+                Stop-NginxService
+                if ($isAdmin) {
+                    Start-ScheduledTask -TaskName $NginxTaskName
+                    Write-Host "  Restarted boot-persistent task '$NginxTaskName' to apply Nginx config." -ForegroundColor Green
+                } else {
+                    Start-Process -FilePath $NginxExe -ArgumentList "-p `"$NginxDir`" -c conf/nginx.conf" -WorkingDirectory $NginxDir -WindowStyle Hidden
+                    Write-Host '  Restarted hidden background nginx.exe.' -ForegroundColor Green
+                }
+            }
         } elseif ($isAdmin) {
+            $pidFile = Join-Path $NginxDir 'logs\nginx.pid'
+            if (Test-Path $pidFile) {
+                Remove-Item -Path $pidFile -Force -ErrorAction SilentlyContinue
+            }
             Start-ScheduledTask -TaskName $NginxTaskName
             Write-Host "  Registered & started boot-persistent task '$NginxTaskName'." -ForegroundColor Green
         } else {
@@ -681,26 +802,53 @@ try {
     $deadline = (Get-Date).AddSeconds($HealthTimeoutSec)
     $versionResp = $null
     $healthy = $false
+    $lastStage = ''
+    $lastError = ''
 
     while ((Get-Date) -lt $deadline) {
         try {
-            $v = Invoke-RestMethod -Uri "http://127.0.0.1:$appPort/api/version" -TimeoutSec 3
-            $j = Invoke-RestMethod -Uri "http://127.0.0.1:$appPort/api/auth/jwks" -TimeoutSec 3
+            $lastStage = "http://127.0.0.1:$appPort/api/version"
+            $v = Invoke-LocalRest -Uri $lastStage -TimeoutSec 3
+            $lastStage = "http://127.0.0.1:$appPort/api/auth/jwks"
+            $j = Invoke-LocalRest -Uri $lastStage -TimeoutSec 3
             if ($null -ne $v -and $null -ne $j) {
                 if ($nginxActive) {
-                    $null = Invoke-RestMethod -Uri 'http://127.0.0.1/api/version' -TimeoutSec 3
+                    $lastStage = 'http://127.0.0.1/api/version'
+                    $null = Invoke-LocalRest -Uri $lastStage -TimeoutSec 3
                 }
                 $versionResp = $v
                 $healthy = $true
                 break
             }
+            $lastError = 'Endpoint returned empty body'
         } catch {
+            $lastError = $_.Exception.Message
             Start-Sleep -Seconds 2
         }
     }
 
     if (-not $healthy) {
-        throw "Timed out waiting for Node service on http://127.0.0.1:$appPort. Check logs/ for details."
+        $diagLines = New-Object System.Collections.Generic.List[string]
+        if ($lastStage) {
+            $diagLines.Add("Last failed check: $lastStage ($lastError)")
+        }
+        $nodePidsNow = @(Get-HostNodePidsOnPort -Port $appPort)
+        $diagLines.Add("Port $appPort node.exe PIDs: $(if ($nodePidsNow.Count -gt 0) { $nodePidsNow -join ', ' } else { 'none' })")
+        if ($isAdmin) {
+            $taskNow = try { Get-ScheduledTask -TaskName $NodeTaskName -ErrorAction SilentlyContinue } catch { $null }
+            $taskInfo = try { Get-ScheduledTaskInfo -TaskName $NodeTaskName -ErrorAction SilentlyContinue } catch { $null }
+            if ($taskNow -and $taskInfo) {
+                $diagLines.Add("Task '$NodeTaskName': State=$($taskNow.State), LastTaskResult=$($taskInfo.LastTaskResult), LastRunTime=$($taskInfo.LastRunTime)")
+            }
+        }
+        $startupErrLog = Join-Path $RepoRoot 'logs\startup-error.log'
+        if ((Test-Path $startupErrLog) -and ((Get-Item $startupErrLog).LastWriteTime -ge $nodeStartTime.AddSeconds(-5))) {
+            $tailText = (Get-Content -Path $startupErrLog -Tail 20 -Encoding UTF8) -join "`n"
+            if ($tailText) {
+                $diagLines.Add("Recent logs/startup-error.log:`n$tailText")
+            }
+        }
+        throw ("Timed out waiting for service health ($lastStage).`n" + ($diagLines -join "`n"))
     }
 
     $localBase = if ($nginxActive) { 'http://localhost' } else { "http://localhost:$appPort" }
