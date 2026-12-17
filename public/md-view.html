@@ -4,20 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Markdown 预览</title>
-    <link id="ghCssLight" rel="stylesheet"
-          href="https://cdn.jsdelivr.net/npm/github-markdown-css@5.8.1/github-markdown-light.min.css">
-    <link id="ghCssDark" rel="stylesheet"
-          href="https://cdn.jsdelivr.net/npm/github-markdown-css@5.8.1/github-markdown-dark.min.css" disabled>
-    <link id="hljsGithubLight" rel="stylesheet"
-          href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github.min.css">
-    <link id="hljsGithubDark" rel="stylesheet"
-          href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github-dark.min.css" disabled>
     <link id="hljsAtomLight" rel="stylesheet"
           href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/atom-one-light.min.css" disabled>
     <link id="hljsAtomDark" rel="stylesheet"
           href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/atom-one-dark.min.css" disabled>
-    <link id="hljsVsLight" rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/vs.min.css"
-          disabled>
+    <link id="hljsVsLight" rel="stylesheet"
+          href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/vs.min.css">
     <link id="hljsVsDark" rel="stylesheet"
           href="https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/vs2015.min.css" disabled>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css">
@@ -32,7 +24,7 @@
             var DOC_WIDTH_MAX = 4000;
             var TOC_WIDTH_MIN = 220;
             var TOC_WIDTH_MAX = 560;
-            var STYLES = ['cursor', 'github', 'notion', 'typora', 'vuepress', 'medium'];
+            var STYLES = ['cursor', 'notion', 'typora'];
 
             function storageGet(key) {
                 try {
@@ -70,15 +62,10 @@
             }
 
             function plan(style, theme) {
-                var hl = 'github';
-                var hlDark = theme === 'dark';
-                if (style === 'notion') hl = 'atom';
-                else if (style === 'typora' || style === 'cursor') hl = 'vs';
-                else if (style === 'vuepress') {
-                    hl = 'atom';
-                    hlDark = true;
-                }
-                return {gh: style === 'github', ghDark: theme === 'dark', hl: hl, hlDark: hlDark};
+                return {
+                    hl: style === 'notion' ? 'atom' : 'vs',
+                    hlDark: theme === 'dark'
+                };
             }
 
             function useSheet(id, on) {
@@ -88,10 +75,6 @@
 
             function applySheets(style, theme) {
                 var m = plan(style, theme);
-                useSheet('ghCssLight', m.gh && !m.ghDark);
-                useSheet('ghCssDark', m.gh && m.ghDark);
-                useSheet('hljsGithubLight', m.hl === 'github' && !m.hlDark);
-                useSheet('hljsGithubDark', m.hl === 'github' && m.hlDark);
                 useSheet('hljsAtomLight', m.hl === 'atom' && !m.hlDark);
                 useSheet('hljsAtomDark', m.hl === 'atom' && m.hlDark);
                 useSheet('hljsVsLight', m.hl === 'vs' && !m.hlDark);
@@ -186,8 +169,7 @@
         })();
     </script>
     <style>
-        :root,
-        html[data-style="github"] {
+        :root {
             --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
             --bg-canvas: #ffffff;
             --bg-surface: #ffffff;
@@ -238,39 +220,6 @@
 
         html[data-theme="dark"] {
             --shadow-pop: 0 12px 28px rgba(0, 0, 0, 0.45);
-        }
-
-        html[data-theme="dark"][data-style="github"] {
-            --bg-canvas: #0d1117;
-            --bg-surface: #0d1117;
-            --bg-header: #0d1117;
-            --header-bg: #161b22;
-            --bg-subtle: #161b22;
-            --border-default: #3d444d;
-            --border-muted: #3d444d;
-            --frame-border: #3d444d;
-            --header-border: #3d444d;
-            --fg-default: #e6edf3;
-            --fg-muted: #9198a1;
-            --accent-fg: #4493f8;
-            --accent-subtle: rgba(68, 147, 248, 0.15);
-            --btn-bg: #21262d;
-            --btn-hover: #30363d;
-            --btn-border: rgba(240, 246, 252, 0.12);
-            --alert-note: #2f81f7;
-            --alert-tip: #3fb950;
-            --alert-important: #a371f7;
-            --alert-warning: #d29922;
-            --alert-caution: #f85149;
-            --code-bg: #161b22;
-            --code-fg: #e6edf3;
-            --code-border: #3d444d;
-            --inline-code-bg: rgba(110, 118, 129, 0.4);
-            --inline-code-fg: #e6edf3;
-            --table-border: #3d444d;
-            --quote-border: #3d444d;
-            --quote-fg: #9198a1;
-            --md-link: #4493f8;
         }
 
         html[data-style="notion"] {
@@ -430,164 +379,6 @@
             --quote-border: #6a737d;
             --quote-fg: #c5ccd3;
             --md-link: #7eb6ff;
-        }
-
-        html[data-style="vuepress"] {
-            --bg-canvas: #ffffff;
-            --bg-surface: #ffffff;
-            --bg-header: #ffffff;
-            --header-bg: #ffffff;
-            --bg-subtle: #f3f5f7;
-            --border-default: #eaecef;
-            --border-muted: #eaecef;
-            --frame-border: #eaecef;
-            --header-border: #eaecef;
-            --fg-default: #2c3e50;
-            --fg-muted: #4e6e8e;
-            --accent-fg: #3eaf7c;
-            --accent-subtle: rgba(62, 175, 124, 0.12);
-            --btn-bg: #ffffff;
-            --btn-hover: #f6f6f6;
-            --btn-border: #eaecef;
-            --alert-note: #476582;
-            --alert-tip: #42b983;
-            --alert-important: #3eaf7c;
-            --alert-warning: #e7c000;
-            --alert-caution: #cc0000;
-            --frame-radius: 6px;
-            --doc-max: 820px;
-            --md-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
-            --md-size: 16px;
-            --md-leading: 1.7;
-            --h-weight: 600;
-            --h1-size: 2.2rem;
-            --h2-size: 1.65rem;
-            --h3-size: 1.35rem;
-            --h4-size: 1.15rem;
-            --md-link: #3eaf7c;
-            --md-link-decoration: none;
-            --code-bg: #282c34;
-            --code-fg: #abb2bf;
-            --code-border: transparent;
-            --code-radius: 6px;
-            --inline-code-bg: rgba(27, 31, 35, 0.05);
-            --inline-code-fg: #476582;
-            --table-border: #dfe2e5;
-            --table-head-bg: #f6f8fa;
-            --quote-border: #dfe2e5;
-            --quote-fg: #6a8bad;
-        }
-
-        html[data-theme="dark"][data-style="vuepress"] {
-            --bg-canvas: #22272e;
-            --bg-surface: #22272e;
-            --bg-header: #22272e;
-            --header-bg: #2d333b;
-            --bg-subtle: #2d333b;
-            --border-default: #373e47;
-            --border-muted: #373e47;
-            --frame-border: #373e47;
-            --header-border: #373e47;
-            --fg-default: #adbac7;
-            --fg-muted: #768390;
-            --accent-fg: #3dd68c;
-            --accent-subtle: rgba(61, 214, 140, 0.14);
-            --btn-bg: #2d333b;
-            --btn-hover: #373e47;
-            --btn-border: #444c56;
-            --alert-note: #79b8ff;
-            --alert-tip: #3dd68c;
-            --alert-important: #3dd68c;
-            --alert-warning: #e7c000;
-            --alert-caution: #f47067;
-            --code-bg: #282c34;
-            --code-fg: #abb2bf;
-            --code-border: #3e4451;
-            --inline-code-bg: rgba(255, 255, 255, 0.08);
-            --inline-code-fg: #adbac7;
-            --table-border: #373e47;
-            --table-head-bg: #2d333b;
-            --quote-border: #444c56;
-            --quote-fg: #8b949e;
-            --md-link: #3dd68c;
-        }
-
-        html[data-style="medium"] {
-            --bg-canvas: #ffffff;
-            --bg-surface: #ffffff;
-            --bg-header: #ffffff;
-            --header-bg: #ffffff;
-            --bg-subtle: #f7f7f7;
-            --border-default: #e6e6e6;
-            --border-muted: #e6e6e6;
-            --frame-border: transparent;
-            --header-border: #e6e6e6;
-            --fg-default: #242424;
-            --fg-muted: #6b6b6b;
-            --accent-fg: #1a8917;
-            --accent-subtle: rgba(26, 137, 23, 0.1);
-            --btn-bg: #ffffff;
-            --btn-hover: #f2f2f2;
-            --btn-border: #e6e6e6;
-            --alert-note: #242424;
-            --alert-tip: #1a8917;
-            --alert-important: #242424;
-            --alert-warning: #9a6700;
-            --alert-caution: #c41e3a;
-            --frame-radius: 0;
-            --doc-max: 720px;
-            --md-font: Charter, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong", PMingLiU, SimSun, serif;
-            --md-size: 20px;
-            --md-leading: 1.72;
-            --h-weight: 700;
-            --h1-size: 2.1em;
-            --h2-size: 1.45em;
-            --h3-size: 1.2em;
-            --h4-size: 1.05em;
-            --md-link: #242424;
-            --md-link-decoration: underline;
-            --code-bg: #f7f7f7;
-            --code-fg: #242424;
-            --code-border: transparent;
-            --code-radius: 4px;
-            --inline-code-bg: rgba(0, 0, 0, 0.05);
-            --inline-code-fg: #242424;
-            --table-border: #e6e6e6;
-            --table-head-bg: transparent;
-            --quote-border: #242424;
-            --quote-fg: #242424;
-        }
-
-        html[data-theme="dark"][data-style="medium"] {
-            --bg-canvas: #191919;
-            --bg-surface: #191919;
-            --bg-header: #191919;
-            --header-bg: #191919;
-            --bg-subtle: #242424;
-            --border-default: #2f2f2f;
-            --border-muted: #2f2f2f;
-            --frame-border: transparent;
-            --header-border: #2f2f2f;
-            --fg-default: #e6e6e6;
-            --fg-muted: #a8a8a8;
-            --accent-fg: #7dce7a;
-            --accent-subtle: rgba(125, 206, 122, 0.14);
-            --btn-bg: #242424;
-            --btn-hover: #2c2c2c;
-            --btn-border: #3a3a3a;
-            --alert-note: #e6e6e6;
-            --alert-tip: #7dce7a;
-            --alert-important: #d2a8ff;
-            --alert-warning: #e6c07b;
-            --alert-caution: #ff8b80;
-            --code-bg: #242424;
-            --code-fg: #e6e6e6;
-            --inline-code-bg: rgba(255, 255, 255, 0.08);
-            --inline-code-fg: #e6e6e6;
-            --table-border: #2f2f2f;
-            --quote-border: #e6e6e6;
-            --quote-fg: #e6e6e6;
-            --md-link: #e6e6e6;
         }
 
         /* Cursor / Grok Build markdown preview */
@@ -1273,12 +1064,35 @@
         /* Tables */
         .md-table-scroll {
             width: 100%;
-            overflow-x: auto;
+            max-width: 100%;
+            overflow: visible;
             margin-bottom: 16px;
         }
 
         .md-table-scroll table {
+            width: 100%;
+            max-width: 100%;
             margin-bottom: 0;
+        }
+
+        .md-table-scroll th,
+        .md-table-scroll td {
+            overflow-wrap: break-word;
+            word-wrap: break-word;
+        }
+
+        .md-table-scroll th pre,
+        .md-table-scroll td pre {
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        .md-table-scroll th img,
+        .md-table-scroll td img,
+        .md-table-scroll th svg,
+        .md-table-scroll td svg {
+            max-width: 100%;
+            height: auto;
         }
 
         .md-frontmatter {
@@ -1846,145 +1660,72 @@
             display: none;
         }
 
-        /* GitHub：实线边框，表格不再叠半透明线 */
-        html[data-style="github"] .markdown-body {
-            --borderColor-default: var(--border-default);
-            --borderColor-muted: var(--border-default);
-            --borderColor-neutral-muted: var(--border-default);
-            --bgColor-default: var(--bg-surface);
-            --bgColor-muted: var(--bg-subtle);
-            --fgColor-default: var(--fg-default);
-            --fgColor-muted: var(--fg-muted);
-            --fgColor-accent: var(--accent-fg);
-        }
-
-        html[data-style="github"] .markdown-body h1,
-        html[data-style="github"] .markdown-body h2 {
-            border-bottom-color: var(--border-default);
-        }
-
-        html[data-style="github"] .markdown-body hr {
-            height: 0.25em;
-            background-color: var(--border-default);
-            border: 0;
-        }
-
-        html[data-style="github"] .markdown-body blockquote,
-        html[data-style="github"] .markdown-body .markdown-alert {
-            border-left-color: var(--border-default);
-        }
-
-        html[data-style="github"] .markdown-body .markdown-alert-note {
-            border-left-color: var(--alert-note);
-        }
-
-        html[data-style="github"] .markdown-body .markdown-alert-tip {
-            border-left-color: var(--alert-tip);
-        }
-
-        html[data-style="github"] .markdown-body .markdown-alert-important {
-            border-left-color: var(--alert-important);
-        }
-
-        html[data-style="github"] .markdown-body .markdown-alert-warning {
-            border-left-color: var(--alert-warning);
-        }
-
-        html[data-style="github"] .markdown-body .markdown-alert-caution {
-            border-left-color: var(--alert-caution);
-        }
-
-        html[data-style="github"] .markdown-body pre {
-            background-color: var(--code-bg);
-            border: 1px solid var(--code-border);
-            border-radius: 6px;
-        }
-
-        html[data-style="github"] .markdown-body .md-table-scroll table {
-            display: table;
-            width: max-content;
-            min-width: 100%;
-            border-collapse: collapse;
-            border-spacing: 0;
-        }
-
-        html[data-style="github"] .markdown-body table tr,
-        html[data-style="github"] .markdown-body table tr:nth-child(2n) {
-            background-color: transparent;
-            border-top: 0;
-        }
-
-        html[data-style="github"] .markdown-body table th,
-        html[data-style="github"] .markdown-body table td {
-            border: 1px solid var(--table-border);
-        }
-
-        /* 非 GitHub 风格自绘排版（此时不加载 github-markdown-css） */
-        html:not([data-style="github"]) .markdown-body {
+        /* Markdown 正文基础排版 */
+        .markdown-body {
             font-family: var(--md-font);
             font-size: var(--md-size);
             line-height: var(--md-leading);
             color: var(--fg-default);
         }
 
-        html:not([data-style="github"]) .markdown-body h1,
-        html:not([data-style="github"]) .markdown-body h2,
-        html:not([data-style="github"]) .markdown-body h3,
-        html:not([data-style="github"]) .markdown-body h4,
-        html:not([data-style="github"]) .markdown-body h5,
-        html:not([data-style="github"]) .markdown-body h6 {
+        .markdown-body h1,
+        .markdown-body h2,
+        .markdown-body h3,
+        .markdown-body h4,
+        .markdown-body h5,
+        .markdown-body h6 {
             margin: 1.35em 0 0.6em;
             font-weight: var(--h-weight);
             line-height: 1.25;
             color: var(--fg-default);
         }
 
-        html:not([data-style="github"]) .markdown-body h1 {
+        .markdown-body h1 {
             font-size: var(--h1-size);
         }
 
-        html:not([data-style="github"]) .markdown-body h2 {
+        .markdown-body h2 {
             font-size: var(--h2-size);
         }
 
-        html:not([data-style="github"]) .markdown-body h3 {
+        .markdown-body h3 {
             font-size: var(--h3-size);
         }
 
-        html:not([data-style="github"]) .markdown-body h4,
-        html:not([data-style="github"]) .markdown-body h5,
-        html:not([data-style="github"]) .markdown-body h6 {
+        .markdown-body h4,
+        .markdown-body h5,
+        .markdown-body h6 {
             font-size: var(--h4-size);
         }
 
-        html:not([data-style="github"]) .markdown-body p,
-        html:not([data-style="github"]) .markdown-body ul,
-        html:not([data-style="github"]) .markdown-body ol,
-        html:not([data-style="github"]) .markdown-body pre,
-        html:not([data-style="github"]) .markdown-body blockquote,
-        html:not([data-style="github"]) .markdown-body .md-table-scroll {
+        .markdown-body p,
+        .markdown-body ul,
+        .markdown-body ol,
+        .markdown-body pre,
+        .markdown-body blockquote,
+        .markdown-body .md-table-scroll {
             margin: 0 0 16px;
         }
 
-        html:not([data-style="github"]) .markdown-body a {
+        .markdown-body a {
             color: var(--md-link);
             text-decoration: var(--md-link-decoration);
         }
 
-        html:not([data-style="github"]) .markdown-body a:hover {
+        .markdown-body a:hover {
             text-decoration: underline;
         }
 
-        html:not([data-style="github"]) .markdown-body ul,
-        html:not([data-style="github"]) .markdown-body ol {
+        .markdown-body ul,
+        .markdown-body ol {
             padding-left: 2em;
         }
 
-        html:not([data-style="github"]) .markdown-body li + li {
+        .markdown-body li + li {
             margin-top: 0.25em;
         }
 
-        html:not([data-style="github"]) .markdown-body hr {
+        .markdown-body hr {
             height: 1px;
             padding: 0;
             margin: 1.6em 0;
@@ -1992,23 +1733,23 @@
             background: var(--border-default);
         }
 
-        html:not([data-style="github"]) .markdown-body blockquote {
+        .markdown-body blockquote {
             padding: 0.1em 0 0.1em 1em;
             color: var(--quote-fg);
             border-left: 0.25em solid var(--quote-border);
         }
 
-        html:not([data-style="github"]) .markdown-body img {
+        .markdown-body img {
             max-width: 100%;
             height: auto;
         }
 
-        html:not([data-style="github"]) .markdown-body code,
-        html:not([data-style="github"]) .markdown-body pre {
+        .markdown-body code,
+        .markdown-body pre {
             font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
         }
 
-        html:not([data-style="github"]) .markdown-body pre {
+        .markdown-body pre {
             padding: 16px;
             overflow: auto;
             font-size: 0.875em;
@@ -2019,12 +1760,12 @@
             border-radius: var(--code-radius);
         }
 
-        html:not([data-style="github"]) .markdown-body .md-code-wrap pre {
+        .markdown-body .md-code-wrap pre {
             margin: 0;
             padding: 16px 48px 16px 16px;
         }
 
-        html:not([data-style="github"]) .markdown-body :not(pre) > code {
+        .markdown-body :not(pre) > code {
             padding: 0.15em 0.4em;
             border-radius: 4px;
             background: var(--inline-code-bg);
@@ -2032,29 +1773,29 @@
             font-size: 0.9em;
         }
 
-        html:not([data-style="github"]) .markdown-body .md-table-scroll table {
+        .markdown-body table {
             display: table;
-            width: max-content;
-            min-width: 100%;
+            width: 100%;
+            max-width: 100%;
             margin: 0;
             border-collapse: collapse;
             border-spacing: 0;
             font-size: 0.95em;
         }
 
-        html:not([data-style="github"]) .markdown-body th,
-        html:not([data-style="github"]) .markdown-body td {
+        .markdown-body th,
+        .markdown-body td {
             border: 1px solid var(--table-border);
             padding: 8px 13px;
             text-align: left;
         }
 
-        html:not([data-style="github"]) .markdown-body th {
+        .markdown-body th {
             font-weight: 600;
             background: var(--table-head-bg);
         }
 
-        html:not([data-style="github"]) .markdown-body kbd {
+        .markdown-body kbd {
             display: inline-block;
             padding: 0.1em 0.4em;
             font-size: 0.85em;
@@ -2100,67 +1841,6 @@
             padding: 10px 14px;
             background: var(--bg-subtle);
             border-radius: 0 4px 4px 0;
-        }
-
-        html[data-style="vuepress"] .markdown-body h2 {
-            padding-bottom: 0.3rem;
-            border-bottom: 1px solid var(--border-default);
-        }
-
-        html[data-style="vuepress"] .markdown-body .markdown-alert {
-            border-left-width: 0.4rem;
-            border-radius: 4px;
-            padding: 12px 16px;
-            background: var(--bg-subtle);
-        }
-
-        html[data-style="vuepress"] .markdown-body .markdown-alert-tip,
-        html[data-style="vuepress"] .markdown-body .markdown-alert-important {
-            background: rgba(62, 175, 124, 0.1);
-        }
-
-        html[data-style="vuepress"] .markdown-body .markdown-alert-warning {
-            background: rgba(231, 192, 0, 0.16);
-        }
-
-        html[data-style="vuepress"] .markdown-body .markdown-alert-caution {
-            background: rgba(204, 0, 0, 0.08);
-        }
-
-        html[data-style="medium"] .markdown-body {
-            padding: 12px 4px 48px;
-        }
-
-        html[data-style="medium"] .markdown-body h1 {
-            letter-spacing: -0.02em;
-            line-height: 1.2;
-        }
-
-        html[data-style="medium"] .markdown-body h2 {
-            letter-spacing: -0.015em;
-        }
-
-        html[data-style="medium"] .markdown-body th,
-        html[data-style="medium"] .markdown-body td {
-            border: none;
-            border-bottom: 1px solid var(--table-border);
-            padding: 10px 8px 10px 0;
-        }
-
-        html[data-style="medium"] .markdown-body th {
-            background: transparent;
-        }
-
-        html[data-style="medium"] .markdown-body blockquote {
-            border-left-width: 3px;
-            border-left-color: var(--fg-default);
-            color: var(--fg-default);
-        }
-
-        html[data-style="medium"] .markdown-body .markdown-alert {
-            background: transparent;
-            border-left-width: 3px;
-            padding-left: 16px;
         }
 
         html[data-style="cursor"] .markdown-body {
@@ -2237,7 +1917,7 @@
             border: 1px solid var(--table-border);
             border-radius: 8px;
             background: var(--table-bg);
-            overflow: auto;
+            overflow: hidden;
         }
 
         html[data-style="cursor"] .markdown-body .md-table-frame .md-table-scroll {
@@ -2246,7 +1926,7 @@
 
         html[data-style="cursor"] .markdown-body .md-table-scroll table {
             width: 100%;
-            min-width: 100%;
+            max-width: 100%;
             border-collapse: collapse;
             font-size: 14px;
             line-height: 1.55;
@@ -2285,11 +1965,31 @@
 
         .md-table-frame {
             position: relative;
+            width: 100%;
+            max-width: 100%;
             margin: 0 0 16px;
         }
 
         html .markdown-body .md-table-frame > .md-table-scroll {
             margin-bottom: 0;
+        }
+
+        html .markdown-body .md-table-scroll.is-fit th,
+        html .markdown-body .md-table-scroll.is-fit td {
+            overflow-wrap: anywhere;
+            word-break: break-word;
+        }
+
+        html .markdown-body .md-table-scroll.is-tight table {
+            table-layout: fixed;
+        }
+
+        html .markdown-body .md-table-scroll.is-tight th,
+        html .markdown-body .md-table-scroll.is-tight td {
+            overflow-wrap: anywhere;
+            word-break: break-word;
+            padding-left: 6px;
+            padding-right: 6px;
         }
 
         .md-table-tools {
@@ -2333,9 +2033,19 @@
             color: var(--fg-default);
         }
 
-        html[data-style="cursor"] .md-table-frame.is-wide {
-            width: min(1040px, calc(100% + 160px));
-            margin-left: calc((100% - min(1040px, calc(100% + 160px))) / 2);
+        html[data-style="cursor"]:not([data-layout="wide"]) .markdown-body > .md-table-frame.is-wide {
+            --table-wide-width: max(100%, min(1040px, calc(100% + 160px), calc(100vw - 96px)));
+            width: var(--table-wide-width);
+            max-width: none;
+            margin-left: calc((100% - var(--table-wide-width)) / 2);
+        }
+
+        html[data-style="cursor"][data-toc="docked"]:not([data-layout="wide"]) .markdown-body > .md-table-frame.is-wide {
+            --table-wide-width: max(100%, min(1040px, calc(100% + 160px), calc(100vw - var(--toc-width) - 84px)));
+        }
+
+        html[data-layout="wide"] .md-table-wide {
+            display: none;
         }
 
         @media (hover: none) {
@@ -2354,6 +2064,16 @@
             }
 
             .pane-resizer {
+                display: none;
+            }
+
+            html[data-style="cursor"]:not([data-layout="wide"]) .markdown-body > .md-table-frame.is-wide {
+                width: 100%;
+                max-width: 100%;
+                margin-left: 0;
+            }
+
+            html[data-style="cursor"] .md-table-wide {
                 display: none;
             }
 
@@ -2485,11 +2205,6 @@
                         <span class="menu-item-name">Cursor</span>
                         <span class="menu-item-desc">Grok Build 预览</span>
                     </button>
-                    <button type="button" class="menu-item" role="menuitemradio" data-group="style" data-value="github"
-                            aria-checked="false">
-                        <span class="menu-item-name">GitHub</span>
-                        <span class="menu-item-desc">仓库 README</span>
-                    </button>
                     <button type="button" class="menu-item" role="menuitemradio" data-group="style" data-value="notion"
                             aria-checked="false">
                         <span class="menu-item-name">Notion</span>
@@ -2499,17 +2214,6 @@
                             aria-checked="false">
                         <span class="menu-item-name">Typora</span>
                         <span class="menu-item-desc">写作预览</span>
-                    </button>
-                    <button type="button" class="menu-item" role="menuitemradio" data-group="style"
-                            data-value="vuepress"
-                            aria-checked="false">
-                        <span class="menu-item-name">VuePress</span>
-                        <span class="menu-item-desc">技术文档</span>
-                    </button>
-                    <button type="button" class="menu-item" role="menuitemradio" data-group="style" data-value="medium"
-                            aria-checked="false">
-                        <span class="menu-item-name">Medium</span>
-                        <span class="menu-item-desc">长文阅读</span>
                     </button>
                     <div class="menu-sep" role="separator"></div>
                     <div class="menu-label">颜色主题</div>
@@ -2619,11 +2323,8 @@
 <script>
     const STYLE_LABELS = {
         cursor: 'Cursor',
-        github: 'GitHub',
         notion: 'Notion',
-        typora: 'Typora',
-        vuepress: 'VuePress',
-        medium: 'Medium'
+        typora: 'Typora'
     };
     const THEME_LABELS = {system: '跟随', light: '亮色', dark: '暗色'};
     const TABLE_COPY_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 0 1 0 1.5h-1.5a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-1.5a.75.75 0 0 1 1.5 0v1.5A1.75 1.75 0 0 1 9.25 16h-7.5A1.75 1.75 0 0 1 0 14.25Z"></path><path d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0 1 14.25 11h-7.5A1.75 1.75 0 0 1 5 9.25Zm1.75-.25a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z"></path></svg>';
@@ -2717,6 +2418,8 @@
         if (rerenderDiagrams && prev !== currentTheme && window.MdRenderer) {
             window.MdRenderer.renderMermaidNodes(markdownBody, currentTheme);
         }
+        fitAllTables(true);
+        scheduleFitTables(true);
     }
 
     function getDocIdFromUrl() {
@@ -2936,6 +2639,9 @@
         } else if (!isNarrowViewport() && tocHeadings.length >= 2) {
             setTocOpen(true);
         }
+        if (!isRawMode) {
+            scheduleFitTables(false);
+        }
         if (!findBar.hidden && findInput.value.trim()) runFind(findInput.value);
     }
 
@@ -2994,6 +2700,7 @@
             });
             enhanceTables(markdownBody);
             buildToc(result.headings);
+            fitAllTables(true);
 
             // 若 URL 带 hash 锚点，渲染完成后自动滚到对应标题
             if (location.hash) {
@@ -3380,8 +3087,61 @@
         )).join('\n');
     }
 
+    let tableFitRaf = 0;
+    let tableFitForce = false;
+    const tableResizeObserver = typeof ResizeObserver === 'function'
+        ? new ResizeObserver(() => scheduleFitTables(false))
+        : null;
+
+    function fitTable(scroll, force) {
+        if (!scroll || !scroll.isConnected) return;
+        const table = scroll.querySelector(':scope > table');
+        if (!table) return;
+        const avail = scroll.clientWidth;
+        if (avail <= 0) return;
+        if (!force && scroll._fitWidth === avail) return;
+        scroll._fitWidth = avail;
+
+        scroll.classList.remove('is-fit', 'is-tight');
+        const overflows = () => (
+            table.getBoundingClientRect().width > avail + 1 ||
+            scroll.scrollWidth > avail + 1
+        );
+        if (!overflows()) return;
+
+        scroll.classList.add('is-fit');
+        if (!overflows()) return;
+
+        scroll.classList.add('is-tight');
+    }
+
+    function fitAllTables(force) {
+        if (isRawMode || markdownBody.hidden) return;
+        markdownBody.querySelectorAll('.md-table-scroll').forEach((scroll) => {
+            fitTable(scroll, force);
+        });
+    }
+
+    function scheduleFitTables(force) {
+        if (force) tableFitForce = true;
+        if (tableFitRaf) return;
+        tableFitRaf = requestAnimationFrame(() => {
+            const shouldForce = tableFitForce;
+            tableFitRaf = 0;
+            tableFitForce = false;
+            fitAllTables(shouldForce);
+        });
+    }
+
     function enhanceTables(root) {
+        if (tableResizeObserver) tableResizeObserver.disconnect();
         root.querySelectorAll('.md-table-scroll').forEach((scroll) => {
+            if (tableResizeObserver) tableResizeObserver.observe(scroll);
+            scroll.querySelectorAll('img').forEach((img) => {
+                if (!img.complete) {
+                    img.addEventListener('load', () => scheduleFitTables(true), {once: true});
+                }
+            });
             if (scroll.parentElement && scroll.parentElement.classList.contains('md-table-frame')) return;
             const frame = document.createElement('div');
             frame.className = 'md-table-frame';
@@ -3406,21 +3166,27 @@
                 setTimeout(() => copyBtn.classList.remove('copied'), 1200);
             });
 
-            const wideBtn = document.createElement('button');
-            wideBtn.type = 'button';
-            wideBtn.className = 'md-table-wide';
-            wideBtn.title = '加宽表格';
-            wideBtn.setAttribute('aria-label', '加宽表格');
-            wideBtn.innerHTML = TABLE_WIDE_ICON;
-            wideBtn.addEventListener('click', () => {
-                const on = frame.classList.toggle('is-wide');
-                wideBtn.title = on ? '还原表格宽度' : '加宽表格';
-            });
-
             tools.appendChild(copyBtn);
-            tools.appendChild(wideBtn);
+            if (frame.parentElement === root) {
+                const wideBtn = document.createElement('button');
+                wideBtn.type = 'button';
+                wideBtn.className = 'md-table-wide';
+                wideBtn.title = '加宽表格';
+                wideBtn.setAttribute('aria-label', '加宽表格');
+                wideBtn.innerHTML = TABLE_WIDE_ICON;
+                wideBtn.addEventListener('click', () => {
+                    const on = frame.classList.toggle('is-wide');
+                    wideBtn.title = on ? '还原表格宽度' : '加宽表格';
+                    fitTable(scroll, true);
+                });
+                tools.appendChild(wideBtn);
+            }
             frame.appendChild(tools);
         });
+    }
+
+    if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(() => scheduleFitTables(true));
     }
 
     const themeMql = window.matchMedia('(prefers-color-scheme: dark)');
@@ -3439,6 +3205,7 @@
             if (tocNow > maxTocWidth()) applyTocWidth(maxTocWidth(), false);
             else updateTocResizerAria();
         }
+        scheduleFitTables(false);
     });
 
     syncWideButton();
