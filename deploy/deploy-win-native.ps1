@@ -12,10 +12,11 @@
     - Registers boot-persistent, hidden, auto-restarting Windows Scheduled Tasks (Dummy-Node-App & Dummy-Nginx)
       when run as Administrator (with ExecutionTimeLimit = 0 so tasks never get killed after 72h).
     - Prevents accidental port collision if Docker containers (dummy-app / dummy-nginx) are running locally.
-    - Supports -Action deploy | status | stop | uninstall and -Pull.
+    - Supports -Action deploy | status | stop | uninstall, -Pull, and -ForceNpm.
 .EXAMPLE
     .\deploy\deploy-win-native.ps1
     .\deploy\deploy-win-native.ps1 -Pull
+    .\deploy\deploy-win-native.ps1 -Pull -ForceNpm
     .\deploy\deploy-win-native.ps1 -Action status
     .\deploy\deploy-win-native.ps1 -Action stop
 #>
@@ -24,6 +25,7 @@ param(
     [ValidateSet('deploy', 'status', 'stop', 'uninstall')]
     [string]$Action = 'deploy',
     [switch]$Pull,
+    [switch]$ForceNpm,
     [string]$PgHost = '127.0.0.1',
     [int]$PgPort = 5432,
     [string]$PgUser = 'postgres',
@@ -358,6 +360,59 @@ function Stop-NodeService {
     }
 }
 
+function Get-DepsHash {
+    $pkgPath = Join-Path $RepoRoot 'package.json'
+    $lockPath = Join-Path $RepoRoot 'package-lock.json'
+    $parts = New-Object System.Collections.Generic.List[string]
+    foreach ($p in @($pkgPath, $lockPath)) {
+        if (Test-Path $p) {
+            $parts.Add((Get-FileHash -Path $p -Algorithm SHA256).Hash)
+        } else {
+            $parts.Add('MISSING')
+        }
+    }
+    return ($parts -join ':')
+}
+
+function Test-ProdDepsInstalled {
+    param([string]$NodeExe)
+    $nmLock = Join-Path $RepoRoot 'node_modules\.package-lock.json'
+    $rootLock = Join-Path $RepoRoot 'package-lock.json'
+    $rootPkg = Join-Path $RepoRoot 'package.json'
+    if (-not ((Test-Path $nmLock) -and (Test-Path $rootLock) -and (Test-Path $rootPkg))) {
+        return $false
+    }
+    $checkJs = @'
+const fs = require('fs');
+try {
+    const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+    const root = JSON.parse(fs.readFileSync('package-lock.json', 'utf8')).packages || {};
+    const inst = JSON.parse(fs.readFileSync('node_modules/.package-lock.json', 'utf8')).packages || {};
+    const pkgDeps = pkg.dependencies || {};
+    const lockDeps = (root[''] && root[''].dependencies) || {};
+    for (const [k, v] of Object.entries(pkgDeps)) {
+        if (lockDeps[k] !== v) process.exit(2);
+    }
+    for (const [k, v] of Object.entries(root)) {
+        if (!k || !k.startsWith('node_modules/') || v.dev || v.optional) continue;
+        const cur = inst[k];
+        if (!cur || cur.version !== v.version || !fs.existsSync(k)) process.exit(3);
+    }
+    process.exit(0);
+} catch (_) {
+    process.exit(1);
+}
+'@
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $null = & $NodeExe -e $checkJs 2>&1
+        return ($LASTEXITCODE -eq 0)
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+}
+
 function Stop-NativeServices {
     param([int]$AppPort)
     Stop-NginxService
@@ -686,24 +741,55 @@ try {
         Write-Host '  Skipping git pull (pass -Pull to auto-pull).' -ForegroundColor Gray
     }
 
-    # Stop running Node before npm ci/install to avoid Windows file locks inside node_modules
-    Stop-NodeService -AppPort $appPort
-
-    $npmCmd = Get-Command npm.cmd -ErrorAction SilentlyContinue
-    if (-not $npmCmd) { $npmCmd = Get-Command npm -ErrorAction SilentlyContinue }
-    if (-not $npmCmd) { throw 'npm not found in PATH.' }
     $clientBundle = Join-Path $RepoRoot 'public\js\auth-client.js'
-    if (Test-Path $clientBundle) {
-        & $npmCmd.Source ci --omit=dev
-        if ($LASTEXITCODE -ne 0) {
-            & $npmCmd.Source install --omit=dev
-            if ($LASTEXITCODE -ne 0) { throw 'npm install failed.' }
+    $depsStampPath = Join-Path $RepoRoot 'node_modules\.dummy-deps.sha256'
+    $depsHash = Get-DepsHash
+    $hasClientBundle = Test-Path $clientBundle
+    $depsUpToDate = $false
+
+    if (-not $ForceNpm -and $hasClientBundle -and (Test-Path (Join-Path $RepoRoot 'node_modules'))) {
+        if ((Test-Path $depsStampPath) -and (([string](Get-Content -Path $depsStampPath -Raw -Encoding UTF8)).Trim() -eq $depsHash) -and (Test-Path (Join-Path $RepoRoot 'node_modules\.package-lock.json'))) {
+            $depsUpToDate = $true
+        } elseif (Test-ProdDepsInstalled -NodeExe $nodeExe) {
+            $depsUpToDate = $true
+            [System.IO.File]::WriteAllText($depsStampPath, $depsHash, (New-Object System.Text.UTF8Encoding($false)))
         }
+    }
+
+    if ($depsUpToDate) {
+        Write-Host '  Dependencies unchanged; skipping npm install (pass -ForceNpm to force).' -ForegroundColor Gray
     } else {
-        & $npmCmd.Source ci
-        if ($LASTEXITCODE -ne 0) { throw 'npm ci failed.' }
-        & $npmCmd.Source run build:client
-        if ($LASTEXITCODE -ne 0) { throw 'npm run build:client failed.' }
+        # Stop running Node before npm ci/install to avoid Windows file locks inside node_modules
+        Stop-NodeService -AppPort $appPort
+
+        $npmCmd = Get-Command npm.cmd -ErrorAction SilentlyContinue
+        if (-not $npmCmd) { $npmCmd = Get-Command npm -ErrorAction SilentlyContinue }
+        if (-not $npmCmd) { throw 'npm not found in PATH.' }
+        if ($hasClientBundle) {
+            if (-not $ForceNpm -and (Test-Path (Join-Path $RepoRoot 'node_modules'))) {
+                Write-Host '  Updating production dependencies incrementally (npm install --omit=dev)...' -ForegroundColor Gray
+                & $npmCmd.Source install --omit=dev --no-audit --no-fund --prefer-offline
+                if ($LASTEXITCODE -ne 0) {
+                    & $npmCmd.Source ci --omit=dev --no-audit --no-fund --prefer-offline
+                    if ($LASTEXITCODE -ne 0) { throw 'npm install/ci failed.' }
+                }
+            } else {
+                Write-Host '  Installing production dependencies (npm ci --omit=dev)...' -ForegroundColor Gray
+                & $npmCmd.Source ci --omit=dev --no-audit --no-fund --prefer-offline
+                if ($LASTEXITCODE -ne 0) {
+                    & $npmCmd.Source install --omit=dev --no-audit --no-fund --prefer-offline
+                    if ($LASTEXITCODE -ne 0) { throw 'npm install failed.' }
+                }
+            }
+        } else {
+            & $npmCmd.Source ci --no-audit --no-fund --prefer-offline
+            if ($LASTEXITCODE -ne 0) { throw 'npm ci failed.' }
+            & $npmCmd.Source run build:client
+            if ($LASTEXITCODE -ne 0) { throw 'npm run build:client failed.' }
+        }
+        if (Test-Path (Join-Path $RepoRoot 'node_modules')) {
+            [System.IO.File]::WriteAllText($depsStampPath, $depsHash, (New-Object System.Text.UTF8Encoding($false)))
+        }
     }
 
     Write-Host "[5/7] Starting Node.js backend on port $appPort..." -ForegroundColor Cyan
@@ -823,7 +909,7 @@ try {
             $lastError = 'Endpoint returned empty body'
         } catch {
             $lastError = $_.Exception.Message
-            Start-Sleep -Seconds 2
+            Start-Sleep -Seconds 1
         }
     }
 
