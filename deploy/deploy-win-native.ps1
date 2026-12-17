@@ -32,7 +32,7 @@ param(
     [string]$PgPassword = '',
     [string]$PgDb = 'dummy',
     [string]$PgBinDir = '',
-    [int]$HealthTimeoutSec = 45
+    [int]$HealthTimeoutSec = 90
 )
 
 Set-StrictMode -Version Latest
@@ -435,6 +435,7 @@ function Register-SystemTask {
         -DontStopIfGoingOnBatteries `
         -StartWhenAvailable `
         -ExecutionTimeLimit ([TimeSpan]::Zero) `
+        -Priority 4 `
         -RestartCount 999 `
         -RestartInterval (New-TimeSpan -Minutes 1) `
         -MultipleInstances IgnoreNew
@@ -733,9 +734,22 @@ try {
 
     Write-Host '[4/7] Updating source and dependencies...' -ForegroundColor Cyan
     if ($Pull) {
+        $scriptHashBefore = (Get-FileHash -Path $PSCommandPath -Algorithm SHA256).Hash
         & git pull --ff-only
         if ($LASTEXITCODE -ne 0) {
             throw 'git pull failed. Please resolve local changes first.'
+        }
+        $scriptHashAfter = (Get-FileHash -Path $PSCommandPath -Algorithm SHA256).Hash
+        if ($scriptHashAfter -ne $scriptHashBefore) {
+            Write-Host '  deploy-win-native.ps1 updated by git pull; re-launching updated script...' -ForegroundColor Yellow
+            $relaunchParams = @{}
+            foreach ($key in $PSBoundParameters.Keys) {
+                if ($key -ne 'Pull') {
+                    $relaunchParams[$key] = $PSBoundParameters[$key]
+                }
+            }
+            & $PSCommandPath @relaunchParams
+            return
         }
     } else {
         Write-Host '  Skipping git pull (pass -Pull to auto-pull).' -ForegroundColor Gray
