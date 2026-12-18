@@ -24,7 +24,7 @@
             var DOC_WIDTH_MAX = 4000;
             var TOC_WIDTH_MIN = 220;
             var TOC_WIDTH_MAX = 560;
-            var STYLES = ['cursor', 'notion', 'typora'];
+            var STYLES = ['cursor', 'notion'];
 
             function storageGet(key) {
                 try {
@@ -299,86 +299,6 @@
             --quote-border: #e6e6e4;
             --quote-fg: #e6e6e4;
             --md-link: #e6e6e4;
-        }
-
-        html[data-style="typora"] {
-            --bg-canvas: #ffffff;
-            --bg-surface: #ffffff;
-            --bg-header: #ffffff;
-            --header-bg: #fafafa;
-            --bg-subtle: #f8f8f8;
-            --border-default: #e7e7e7;
-            --border-muted: #e7e7e7;
-            --frame-border: #e7e7e7;
-            --header-border: #e7e7e7;
-            --fg-default: #333333;
-            --fg-muted: #6a737d;
-            --accent-fg: #4183c4;
-            --accent-subtle: rgba(65, 131, 196, 0.12);
-            --btn-bg: #fafafa;
-            --btn-hover: #f0f0f0;
-            --btn-border: #e7e7e7;
-            --alert-note: #4183c4;
-            --alert-tip: #1a7f37;
-            --alert-important: #6f42c1;
-            --alert-warning: #b08800;
-            --alert-caution: #d73a49;
-            --frame-radius: 3px;
-            --doc-max: 860px;
-            --md-font: "Segoe UI", "Helvetica Neue", Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-            --md-size: 16px;
-            --md-leading: 1.7;
-            --h-weight: 600;
-            --h1-size: 2em;
-            --h2-size: 1.6em;
-            --h3-size: 1.3em;
-            --h4-size: 1.1em;
-            --md-link: #4183c4;
-            --md-link-decoration: none;
-            --code-bg: #f8f8f8;
-            --code-fg: #333333;
-            --code-border: #e7e7e7;
-            --code-radius: 3px;
-            --inline-code-bg: #f3f4f4;
-            --inline-code-fg: #333333;
-            --table-border: #ddd;
-            --table-head-bg: #f8f8f8;
-            --quote-border: #dfe2e5;
-            --quote-fg: #6a737d;
-        }
-
-        html[data-theme="dark"][data-style="typora"] {
-            --bg-canvas: #363b40;
-            --bg-surface: #363b40;
-            --bg-header: #363b40;
-            --header-bg: #3a4046;
-            --bg-subtle: #2f3438;
-            --border-default: #4b5258;
-            --border-muted: #4b5258;
-            --frame-border: #4b5258;
-            --header-border: #4b5258;
-            --fg-default: #e6e8eb;
-            --fg-muted: #a7adb4;
-            --accent-fg: #7eb6ff;
-            --accent-subtle: rgba(126, 182, 255, 0.16);
-            --btn-bg: #3a4046;
-            --btn-hover: #454c52;
-            --btn-border: #4b5258;
-            --alert-note: #7eb6ff;
-            --alert-tip: #7dcea0;
-            --alert-important: #c4a1ff;
-            --alert-warning: #e6c07b;
-            --alert-caution: #e06c75;
-            --code-bg: #2b3034;
-            --code-fg: #e6e8eb;
-            --code-border: #4b5258;
-            --inline-code-bg: #2b3034;
-            --inline-code-fg: #e6e8eb;
-            --table-border: #4b5258;
-            --table-head-bg: #3a4046;
-            --quote-border: #6a737d;
-            --quote-fg: #c5ccd3;
-            --md-link: #7eb6ff;
         }
 
         /* Cursor / Grok Build markdown preview */
@@ -1072,12 +992,14 @@
         .md-table-scroll table {
             width: 100%;
             max-width: 100%;
+            table-layout: fixed;
             margin-bottom: 0;
         }
 
         .md-table-scroll th,
         .md-table-scroll td {
             overflow-wrap: break-word;
+            overflow-wrap: anywhere;
             word-wrap: break-word;
         }
 
@@ -1777,6 +1699,7 @@
             display: table;
             width: 100%;
             max-width: 100%;
+            table-layout: fixed;
             margin: 0;
             border-collapse: collapse;
             border-spacing: 0;
@@ -1829,18 +1752,6 @@
 
         html[data-style="notion"] .markdown-body .markdown-alert-caution {
             background: rgba(224, 62, 62, 0.12);
-        }
-
-        html[data-style="typora"] .markdown-body h1,
-        html[data-style="typora"] .markdown-body h2 {
-            padding-bottom: 0.3em;
-            border-bottom: 1px solid var(--border-default);
-        }
-
-        html[data-style="typora"] .markdown-body .markdown-alert {
-            padding: 10px 14px;
-            background: var(--bg-subtle);
-            border-radius: 0 4px 4px 0;
         }
 
         html[data-style="cursor"] .markdown-body {
@@ -1978,10 +1889,6 @@
         html .markdown-body .md-table-scroll.is-fit td {
             overflow-wrap: anywhere;
             word-break: break-word;
-        }
-
-        html .markdown-body .md-table-scroll.is-tight table {
-            table-layout: fixed;
         }
 
         html .markdown-body .md-table-scroll.is-tight th,
@@ -2210,11 +2117,6 @@
                         <span class="menu-item-name">Notion</span>
                         <span class="menu-item-desc">知识库页面</span>
                     </button>
-                    <button type="button" class="menu-item" role="menuitemradio" data-group="style" data-value="typora"
-                            aria-checked="false">
-                        <span class="menu-item-name">Typora</span>
-                        <span class="menu-item-desc">写作预览</span>
-                    </button>
                     <div class="menu-sep" role="separator"></div>
                     <div class="menu-label">颜色主题</div>
                     <button type="button" class="menu-item menu-item-single" role="menuitemradio" data-group="theme"
@@ -2323,8 +2225,7 @@
 <script>
     const STYLE_LABELS = {
         cursor: 'Cursor',
-        notion: 'Notion',
-        typora: 'Typora'
+        notion: 'Notion'
     };
     const THEME_LABELS = {system: '跟随', light: '亮色', dark: '暗色'};
     const TABLE_COPY_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 0 1 0 1.5h-1.5a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-1.5a.75.75 0 0 1 1.5 0v1.5A1.75 1.75 0 0 1 9.25 16h-7.5A1.75 1.75 0 0 1 0 14.25Z"></path><path d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0 1 14.25 11h-7.5A1.75 1.75 0 0 1 5 9.25Zm1.75-.25a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z"></path></svg>';
@@ -3093,6 +2994,16 @@
         ? new ResizeObserver(() => scheduleFitTables(false))
         : null;
 
+    function countTableCols(table) {
+        const row = table.rows && table.rows[0];
+        if (!row) return 0;
+        let cols = 0;
+        for (const cell of row.cells) {
+            cols += Math.max(1, cell.colSpan || 1);
+        }
+        return cols;
+    }
+
     function fitTable(scroll, force) {
         if (!scroll || !scroll.isConnected) return;
         const table = scroll.querySelector(':scope > table');
@@ -3103,10 +3014,26 @@
         scroll._fitWidth = avail;
 
         scroll.classList.remove('is-fit', 'is-tight');
-        const overflows = () => (
-            table.getBoundingClientRect().width > avail + 1 ||
-            scroll.scrollWidth > avail + 1
-        );
+        const cols = countTableCols(table);
+        if (cols > 0 && avail / cols < 64) {
+            scroll.classList.add('is-fit', 'is-tight');
+            return;
+        }
+        const overflows = () => {
+            if (
+                table.getBoundingClientRect().width > avail + 1 ||
+                scroll.scrollWidth > avail + 1
+            ) {
+                return true;
+            }
+            const cells = table.querySelectorAll('th, td');
+            for (const cell of cells) {
+                if (cell.scrollWidth > cell.clientWidth + 1) {
+                    return true;
+                }
+            }
+            return false;
+        };
         if (!overflows()) return;
 
         scroll.classList.add('is-fit');
