@@ -19,7 +19,7 @@ function renderPage(course) {
     <meta property="og:type" content="article">
     <meta property="og:title" content="${title}">
     <meta property="og:description" content="${description || title}">
-    <link href="/css/course-view.css?v=6" rel="stylesheet">
+    <link href="/css/course-view.css?v=7" rel="stylesheet">
 </head>
 <body>
 <main>
@@ -63,26 +63,24 @@ function renderLessons(course) {
         </li>`).join('');
     return `<div class="classroom">
         <section id="player" aria-label="授课区" hidden>
-            <button id="toolToggle" aria-controls="teachingTools" aria-expanded="false" aria-label="授课工具">
-                <span>授课工具</span>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-            </button>
-            <div class="controls" id="teachingTools" hidden>
-                <h2 aria-live="polite"><span id="position"></span><span id="lessonTitle"></span></h2>
-                <button id="markLesson" aria-pressed="false">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>
-                    <span>标为完成</span>
-                </button>
-                <button id="previous">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>上一课
-                </button>
-                <button id="next">下一课<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
-                <button id="full">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg>
-                    <span>全屏授课</span>
-                </button>
+            <div id="toolShelf" role="group" tabindex="0" aria-label="授课工具">
+                <div class="controls" id="teachingTools" hidden>
+                    <h2 aria-live="polite"><span id="position"></span><span id="lessonTitle"></span></h2>
+                    <button id="markLesson" aria-pressed="false">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>
+                        <span>标为完成</span>
+                    </button>
+                    <button id="previous">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>上一课
+                    </button>
+                    <button id="next">下一课<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+                    <button id="full">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg>
+                        <span>全屏授课</span>
+                    </button>
+                </div>
+                <p id="progressWarning" role="status" hidden>浏览器无法保存进度，标记仅在当前页面有效。</p>
             </div>
-            <p id="progressWarning" role="status" hidden>浏览器无法保存进度，标记仅在当前页面有效。</p>
             <div id="stage"></div>
         </section>
         <nav class="directory" aria-label="课程目录">
@@ -94,7 +92,7 @@ function renderLessons(course) {
     <template id="lessonFrame">
         <iframe sandbox="allow-scripts" allow="fullscreen *" referrerpolicy="no-referrer"></iframe>
     </template>
-    <script type="module" src="/js/course-view.js?v=5"></script>`;
+    <script type="module" src="/js/course-view.js?v=6"></script>`;
 }
 
 module.exports = async function coursePage(req, res, next) {

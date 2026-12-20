@@ -13,7 +13,7 @@ const markLesson = $('markLesson');
 const share = document.querySelector('[data-copy-course]');
 const full = $('full');
 const tools = $('teachingTools');
-const toolToggle = $('toolToggle');
+const toolShelf = $('toolShelf');
 const frameElement = () => $('stage').firstElementChild;
 let current = -1;
 
@@ -21,40 +21,52 @@ enableCourseLinks(document.querySelector('.topbar'));
 share.hidden = false;
 player.hidden = false;
 
-let hideTimer;
-
-function scheduleHide(delay = 3200) {
-    clearTimeout(hideTimer);
-    hideTimer = setTimeout(() => {
-        if (tools.querySelector(':focus-visible') || toolToggle.matches(':focus-visible')) return;
-        setTools(false);
-    }, delay);
-}
-
-function setTools(open) {
-    clearTimeout(hideTimer);
-    const hadFocus = tools.contains(document.activeElement) || document.activeElement === toolToggle;
-    tools.hidden = !open;
-    toolToggle.setAttribute('aria-expanded', String(open));
-    toolToggle.title = open ? '收起授课工具' : '显示授课工具';
-    if (open) scheduleHide();
-    else if (hadFocus && document.hasFocus()) frameElement()?.focus({preventScroll: true});
-}
-
-toolToggle.onclick = () => setTools(tools.hidden);
-for (const element of [tools, toolToggle]) {
-    element.addEventListener('pointermove', () => {
-        if (!tools.hidden) scheduleHide();
+function bindToolShelf(edge, bar) {
+    const doc = edge.ownerDocument;
+    const win = doc.defaultView;
+    let timer;
+    let hovering = false;
+    const close = () => {
+        win.clearTimeout(timer);
+        bar.hidden = true;
+    };
+    const open = () => {
+        win.clearTimeout(timer);
+        bar.hidden = false;
+    };
+    const leave = () => {
+        if (!hovering && !edge.querySelector(':focus-visible') && !edge.matches(':focus-visible')) close();
+    };
+    edge.addEventListener('pointerenter', event => {
+        if (event.pointerType === 'touch') return;
+        hovering = true;
+        open();
     });
-    element.addEventListener('focusout', () => scheduleHide(500));
+    edge.addEventListener('pointerleave', event => {
+        if (event.pointerType === 'touch') return;
+        hovering = false;
+        timer = win.setTimeout(leave, 140);
+    });
+    edge.addEventListener('pointerdown', event => {
+        if (event.pointerType !== 'touch') return;
+        open();
+        timer = win.setTimeout(close, 4500);
+    });
+    edge.addEventListener('focusin', event => {
+        if (event.target.matches(':focus-visible')) open();
+    });
+    edge.addEventListener('focusout', () => win.setTimeout(leave, 0));
+    doc.addEventListener('pointerdown', event => {
+        if (!edge.contains(event.target)) close();
+    }, true);
+    win.addEventListener('blur', () => {
+        hovering = false;
+        close();
+    });
+    return close;
 }
-tools.addEventListener('pointerleave', () => {
-    if (!tools.hidden) scheduleHide(1000);
-});
-window.addEventListener('blur', () => setTools(false));
-document.addEventListener('pointerdown', event => {
-    if (!tools.hidden && !tools.contains(event.target) && !toolToggle.contains(event.target)) setTools(false);
-});
+
+const closeTools = bindToolShelf(toolShelf, tools);
 
 function renderMark() {
     const done = progress.completed.has(ids[current]);
@@ -119,7 +131,7 @@ function showLesson() {
     frame.addEventListener('load', () => {
         syncPresentation();
         if (current === index && document.body.classList.contains('presenting')) {
-            setTools(false);
+            closeTools();
             frame.focus({preventScroll: true});
         }
     });
@@ -151,7 +163,6 @@ list.addEventListener('click', event => {
 window.addEventListener('hashchange', showLesson);
 showLesson();
 renderProgress();
-setTools(true);
 if (location.hash || current > 0) focusPlayer();
 
 function syncPresentation() {
@@ -165,7 +176,7 @@ function syncPresentation() {
 function setPresentation(active) {
     document.body.classList.toggle('presenting', active);
     full.querySelector('span').textContent = active ? '退出全屏' : '全屏授课';
-    setTools(false);
+    closeTools();
     syncPresentation();
     frameElement()?.focus({preventScroll: true});
 }
@@ -200,8 +211,8 @@ document.addEventListener('fullscreenchange', () => {
 document.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
     if (!tools.hidden) {
-        setTools(false);
-        toolToggle.focus({preventScroll: true});
+        closeTools();
+        frameElement()?.focus({preventScroll: true});
     } else if (!document.fullscreenElement && document.body.classList.contains('presenting')) {
         setPresentation(false);
     }

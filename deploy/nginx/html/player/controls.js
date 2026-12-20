@@ -1,8 +1,54 @@
 // The collection mounts this player in each lesson's own document.
 window.LessonPlayer = (() => {
-    const version = '1.3.1';
-    const template = "<div class=\"bar-tools\">\n  <button id=\"menu\" aria-label=\"打开课程目录\" title=\"课程目录 (M)\">\n    <i data-icon=\"menu\"></i><span>目录</span>\n  </button>\n  <div class=\"bar-audio\">\n    <button id=\"sound\" aria-label=\"调节音量\" aria-expanded=\"false\" aria-controls=\"volume-panel\"></button>\n    <div id=\"volume-panel\" role=\"group\" aria-label=\"音量设置\" hidden>\n      <input type=\"range\" aria-label=\"课件音量\" min=\"0\" max=\"100\" step=\"0.5\">\n      <span class=\"bar-percent\" aria-hidden=\"true\"></span>\n      <button id=\"mute\"><i></i><span></span></button>\n    </div>\n  </div>\n  <div class=\"bar-voices\" role=\"group\" aria-label=\"发音角色\" aria-keyshortcuts=\"V\" hidden>\n    <strong>发音角色</strong>\n    <div class=\"voice-options\">\n      <span>女声</span><button type=\"button\" data-slot=\"female\"></button><button type=\"button\" data-slot=\"female-alt\"></button>\n    </div>\n    <div class=\"voice-options\">\n      <span>男声</span><button type=\"button\" data-slot=\"male\"></button><button type=\"button\" data-slot=\"male-alt\"></button>\n    </div>\n  </div>\n  <button id=\"full\" aria-label=\"全屏\" title=\"全屏 (F)\"><i data-icon=\"full\"></i></button>\n</div>\n<div class=\"bar-position\">\n  <span id=\"chapter\"></span>\n  <button id=\"skip\" aria-keyshortcuts=\"Shift+ArrowRight\" hidden>跳过本环节<i data-icon=\"skip\"></i></button>\n  <div class=\"bar-track\" aria-hidden=\"true\"><div id=\"meter-fill\"></div></div>\n  <span id=\"count\"></span>\n</div>\n<div class=\"bar-steps\">\n  <button id=\"replay\" aria-label=\"再听一次\" title=\"再听一次 (R)\"><i data-icon=\"replay\"></i></button>\n  <button id=\"prev\" aria-label=\"上一步\" title=\"上一步 (←)\"><i data-icon=\"left\"></i><span>上一步</span></button>\n  <button id=\"next\"><span>下一步</span><i data-icon=\"right\"></i></button>\n</div>\n";
-    const css = ":root { --bar: clamp(52px, 8.6dvh, 84px); }\n/* Changing the viewport height must never enlarge the playback controls. */\n#lesson.player-fit {\n  --bar: max(42px, 3.8vw);\n  position: relative;\n  isolation: isolate;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  width: 100vw;\n  height: 100dvh;\n  overflow: hidden;\n  background: var(--cream, #fff9ed);\n}\n#lesson.player-fit > #stage {\n  flex: none;\n  width: min(100%, (100dvh - var(--bar)) * var(--stage-ratio));\n  margin-block: auto;\n}\n#lesson.player-fit > #toolbar {\n  flex: none;\n  width: 100%;\n  font-size: clamp(13px, min(1.22vw, var(--bar) * .27), 42px);\n}\n.player-tools {\n  position:absolute;\n  z-index:4;\n  inset:12px auto auto 0;\n  font:600 clamp(13px,1vw,22px) \"Microsoft YaHei UI\",system-ui,sans-serif;\n  color:#17483c;\n}\n.player-tools[hidden] { display:none; }\n.player-tools summary, .player-tools > div {\n  display:flex;\n  align-items:center;\n  gap:.55em;\n  background:#fffdf4f5;\n  box-shadow:0 3px 16px #12243b26;\n  border-radius:0 1em 1em 0;\n  padding:0 .9em;\n  min-height:2.5em;\n}\n.player-tools summary { cursor:pointer; width:fit-content; list-style:none; }\n.player-tools summary::-webkit-details-marker { display:none; }\n.player-tools summary svg { width:1.25em; height:1.25em; }\n.player-tools[open] summary svg { transform:rotate(180deg); }\n.player-tools > div { position:absolute; top:calc(100% + .45em); width:max-content; max-width:96vw; padding:.42em .75em; }\n.player-tools strong { white-space:nowrap; max-width:37vw; text-overflow:ellipsis; overflow:hidden; }\n.player-tools button { padding:.62em .82em; border-radius:2em; background:#e1efe6; white-space:nowrap; }\n.player-tools button:last-child, .player-tools button:hover { color:white; background:#00695e; }\n.player-tools summary:focus-visible { outline:3px solid #7143e2; outline-offset:-3px; }\n/* Keep the resting tab in the margin above small chapter headings. */\n@media (min-width:1101px) {\n  .player-tools { top:0; font-size:clamp(12px,.91vw,22px); }\n  .player-tools summary { min-height:clamp(22px,1.8vw,52px); border-top-right-radius:0; }\n}\n@media (max-width:1100px) {\n  .player-tools:not([open]) summary:not(:hover,:focus-visible) { padding:0; width:3vw; min-width:19px; justify-content:center; }\n  .player-tools:not([open]) summary:not(:hover,:focus-visible) span { display:none; }\n}\n@media (max-width:620px) { .player-tools strong { display:none; } }\n.player-edges {\n  position: absolute;\n  inset: 0 0 var(--bar);\n  pointer-events: none;\n  z-index: -1;\n  overflow: hidden;\n}\n.player-edges img {\n  display: block;\n  width: 100%;\n  height: 100%;\n  object-fit: cover;\n  transform: scale(1.12);\n  filter: blur(2vmin);\n}\n#toolbar {\n  --accent: var(--teal, var(--pine, #245140));\n  --paper: var(--shell, #fff9ed);\n  --pale: color-mix(in srgb, var(--accent) 9%, var(--paper));\n  position: relative;\n  z-index: 5;\n  display: flex;\n  align-items: center;\n  gap: clamp(10px, 2.45vw, 58px);\n  padding: 0 2%;\n  height: var(--bar);\n  background: var(--paper);\n  border-top: 1px solid #23392115;\n  color: var(--ink);\n  font-size: clamp(14px, 1.12vw, 21px);\n  font-weight: 600;\n  white-space: nowrap;\n}\n#toolbar :is(.bar-tools,.bar-position,.bar-steps,.bar-audio) {\n  display: flex;\n  align-items: center;\n  gap: clamp(3px, .5vw, 12px);\n}\n#toolbar button {\n  font: inherit;\n  border-radius: .85em;\n  min-width: 2.7em;\n  min-height: 2.65em;\n  padding: 0 .68em;\n  gap: .4em;\n  line-height: 1.1;\n  touch-action: manipulation;\n  transition: background .14s, scale .14s;\n}\n#toolbar [hidden] { display: none !important; }\n#toolbar svg { width: 1.35em; height: 1.35em; }\n#toolbar #menu { padding-left: .35em; }\n#toolbar .bar-position { flex: 1; gap: .9em; color: #405e54; }\n#toolbar .bar-track { flex: 1; min-width: 0; border-radius: 1em; height: .4em; background: #2339211a; overflow: hidden; }\n#toolbar #meter-fill { background: #df9636; height: 100%; border-radius: inherit; transition: width .32s ease; }\n#toolbar #count { font-variant-numeric: tabular-nums; text-align: right; min-width: 3.5em; }\n#toolbar #skip { min-height: 2.3em; padding: 0 .9em; border-radius: 2em; background: var(--pale); color: var(--accent); }\n#toolbar #skip svg, #toolbar #prev svg { width: 1.1em; height: 1.1em; }\n#toolbar #prev { gap: .18em; }\n#toolbar #replay { color: var(--accent); }\n#toolbar #next {\n  background: var(--accent);\n  color: white;\n  border-radius: 2em;\n  padding: 0 1.25em;\n  margin-bottom: .15em;\n  box-shadow: 0 .18em color-mix(in srgb, var(--accent) 72%, black);\n  font-weight: 700;\n}\n#toolbar #next svg { width: 1em; }\n#toolbar .bar-audio { position: relative; }\n#toolbar #sound[aria-expanded=\"true\"] { background: var(--pale); color: var(--accent); }\n#toolbar #volume-panel {\n  position: absolute;\n  bottom: calc(100% + .85em);\n  left: -.75em;\n  display: flex;\n  align-items: center;\n  gap: .6em;\n  padding: .62em .65em .62em 1.05em;\n  border-radius: 1.1em;\n  background: var(--paper);\n  border: 1px solid #17352d1a;\n  color: var(--accent);\n  box-shadow: 0 .32em 1.6em #152b2938, 0 2px 4px #14232119;\n}\n#toolbar #volume-panel::after {\n  content: '';\n  position: absolute;\n  bottom: -.38em;\n  left: 1.65em;\n  width: .8em;\n  height: .8em;\n  rotate: 45deg;\n  background: inherit;\n}\n#toolbar #volume-panel input {\n  width: clamp(128px, 12vw, 210px);\n  height: 2.5em;\n  margin: 0;\n  font: inherit;\n  cursor: pointer;\n  accent-color: var(--accent);\n  touch-action: none;\n}\n#toolbar #volume-panel input:focus-visible { outline: 3px solid #7143e2; border-radius: .4em; }\n#toolbar .bar-percent { width: 3.6em; text-align: center; font-variant-numeric: tabular-nums; }\n#toolbar #mute { background: var(--pale); font-size: .95em; min-width: 5.35em; min-height: 2.65em; border-radius: 2em; }\n#toolbar #mute svg { width: 1.25em; }\n#toolbar #volume-panel[data-boost=true] input { accent-color:#b95310; }\n#toolbar #volume-panel[data-boost=true] .bar-percent { color:#a5430d; }\n#toolbar .bar-voices, .bar-voices[hidden] { display:none; }\ndialog .bar-voices {\n  --accent:var(--teal,var(--pine,#00695e));\n  display:flex; flex-wrap:wrap; align-items:center; gap:.5em 1em;\n  justify-content:space-between; margin:.8em 0 1em;\n  font-size:clamp(14px,1.12vw,16px); font-weight:600;\n}\ndialog .bar-voices > strong { font-weight:inherit; }\ndialog .voice-options {\n  display:flex; align-items:center; gap:3px; padding:4px;\n  background:color-mix(in srgb,var(--accent) 9%,#fffdf5);\n  border-radius:12px;\n}\ndialog .voice-options span { padding:0 .52em; font-size:.94em; }\ndialog .voice-options button {\n  font:inherit; color:var(--accent); min-height:2.28em; min-width:5.8em;\n  padding:0 .45em; border-radius:9px; gap:.25em; background:transparent;\n}\ndialog .voice-options button[aria-pressed=true] { background:var(--accent); color:#fff; }\ndialog .voice-options button[aria-pressed=false] svg { display:none; }\ndialog .voice-options svg { width:1em; height:1em; }\ndialog .voice-options button:hover { box-shadow:inset 0 0 0 2px var(--accent); }\ndialog .voice-options button:focus-visible { outline:3px solid #d59527; outline-offset:1px; }\n@media(max-width:800px),(max-height:620px) {\n  dialog .bar-voices { gap:.4em; margin:.5em 0; font-size:13px; }\n  dialog .voice-options button { min-width:5.35em; padding:0 .3em; }\n}\n@media(max-width:615px) {\n  dialog .bar-voices { justify-content:center; }\n  dialog .bar-voices > strong { width:100%; text-align:center; }\n}\n@media (hover:hover) {\n  #toolbar button:not(:disabled):hover { background: var(--pale); }\n  #toolbar :is(#next,#skip,#mute):hover { filter: brightness(.94); }\n}\n@media (max-width: 1080px), (max-height: 610px) {\n  /* Keep the slider out of the bottom-center caption area on picture-book slides. */\n  #toolbar[data-captions=\"bottom\"] #volume-panel {\n    left: 50%;\n    transform: translateX(-50%);\n    flex-direction: column;\n    gap: .35em;\n    padding: .75em .45em .45em;\n  }\n  #toolbar[data-captions=\"bottom\"] #volume-panel::after { left: calc(50% - .4em); }\n  #toolbar[data-captions=\"bottom\"] .bar-percent { order: -1; }\n  #toolbar[data-captions=\"bottom\"] #volume-panel input {\n    writing-mode: vertical-lr;\n    direction: rtl;\n    width: 2.65em;\n    height: clamp(80px, 23dvh, 150px);\n  }\n}\n@media (max-width: 900px), (max-height: 490px) {\n  #toolbar { gap: 1.35vw; padding: 0 1.65%; }\n  #toolbar #prev span { display: none; }\n  #toolbar #next { padding-inline: 1em; }\n  #toolbar .bar-position { gap: .5em; }\n}\n@media (max-width: 700px) {\n  #toolbar #menu span, #toolbar #chapter { display: none; }\n  #toolbar button { padding-inline: .46em; min-width: 2.4em; }\n}\n@media (max-width: 775px) {\n  #toolbar #chapter { display:none; }\n}\n@media (max-width: 605px) {\n  #toolbar #skip svg { display:none; }\n  #toolbar #skip { padding-inline:.5em; }\n  #toolbar { gap:4px; font-size:13px; }\n}\n@media (max-width: 540px), (max-height: 340px) {\n  #toolbar .bar-track, #toolbar #skip svg, #toolbar #next svg { display: none; }\n  #toolbar .bar-position { justify-content: center; }\n  #toolbar #skip { padding-inline: .5em; }\n  #toolbar { font-size: 13px; gap: 3px; }\n}\n:root:is([data-motion=\"short\"],[data-transition=\"short\"]) #toolbar #meter-fill { transition-duration: .14s; }\n:root:is([data-motion=\"off\"],[data-transition=\"off\"]) #toolbar #meter-fill { transition: none; }\n@media (prefers-reduced-motion: reduce) {\n  #toolbar #meter-fill, #toolbar button { transition: none; }\n}\n";
+    const version = '1.4.1';
+
+    function bindToolShelf(edge, bar) {
+        const doc = edge.ownerDocument;
+        const win = doc.defaultView;
+        let timer;
+        let hovering = false;
+        const close = () => {
+            win.clearTimeout(timer);
+            bar.hidden = true;
+        };
+        const open = () => {
+            win.clearTimeout(timer);
+            bar.hidden = false;
+        };
+        const leave = () => {
+            if (!hovering && !edge.querySelector(':focus-visible') && !edge.matches(':focus-visible')) close();
+        };
+        edge.addEventListener('pointerenter', event => {
+            if (event.pointerType === 'touch') return;
+            hovering = true;
+            open();
+        });
+        edge.addEventListener('pointerleave', event => {
+            if (event.pointerType === 'touch') return;
+            hovering = false;
+            timer = win.setTimeout(leave, 140);
+        });
+        edge.addEventListener('pointerdown', event => {
+            if (event.pointerType !== 'touch') return;
+            open();
+            timer = win.setTimeout(close, 4500);
+        });
+        edge.addEventListener('focusin', event => {
+            if (event.target.matches(':focus-visible')) open();
+        });
+        edge.addEventListener('focusout', () => win.setTimeout(leave, 0));
+        doc.addEventListener('pointerdown', event => {
+            if (!edge.contains(event.target)) close();
+        }, true);
+        win.addEventListener('blur', () => {
+            hovering = false;
+            close();
+        });
+        return close;
+    }
+
+    const template = "<div class=\"bar-tools\">\n  <button id=\"menu\" aria-label=\"打开课程目录\" title=\"课程目录 (M)\">\n    <i data-icon=\"menu\"></i><span>目录</span>\n  </button>\n  <div class=\"bar-audio\">\n    <button id=\"sound\" aria-label=\"调节音量\" aria-expanded=\"false\" aria-controls=\"volume-panel\"></button>\n    <div id=\"volume-panel\" role=\"group\" aria-label=\"音量设置\" hidden>\n      <input type=\"range\" aria-label=\"课件音量\" min=\"0\" max=\"100\" step=\"0.5\">\n      <span class=\"bar-percent\" aria-hidden=\"true\"></span>\n      <button id=\"mute\"><i></i><span></span></button>\n    </div>\n  </div>\n  <div class=\"bar-voices\" role=\"group\" aria-label=\"发音角色\" aria-keyshortcuts=\"V\" hidden>\n    <strong>发音角色</strong>\n    <div class=\"voice-options\">\n      <span>女声</span><button type=\"button\" data-slot=\"female\"></button><button type=\"button\" data-slot=\"female-alt\"></button>\n    </div>\n    <div class=\"voice-options\">\n      <span>男声</span><button type=\"button\" data-slot=\"male\"></button><button type=\"button\" data-slot=\"male-alt\"></button>\n    </div>\n  </div>\n</div>\n<div class=\"bar-position\">\n  <span id=\"chapter\"></span>\n  <button id=\"skip\" aria-keyshortcuts=\"Shift+ArrowRight\" hidden>跳过本环节<i data-icon=\"skip\"></i></button>\n  <div class=\"bar-track\" aria-hidden=\"true\"><div id=\"meter-fill\"></div></div>\n  <span id=\"count\"></span>\n</div>\n<div class=\"bar-steps\">\n  <button id=\"replay\" aria-label=\"再听一次\" title=\"再听一次 (R)\"><i data-icon=\"replay\"></i></button>\n  <button id=\"prev\" aria-label=\"上一步\" title=\"上一步 (←)\"><i data-icon=\"left\"></i><span>上一步</span></button>\n  <button id=\"next\"><span>下一步</span><i data-icon=\"right\"></i></button>\n  <button id=\"full\" aria-label=\"全屏\" title=\"全屏 (F)\"><i data-icon=\"full\"></i></button>\n</div>\n";
+    const css = ":root { --bar: clamp(52px, 8.6dvh, 84px); }\n/* Changing the viewport height must never enlarge the playback controls. */\n#lesson.player-fit {\n  --bar: max(42px, 3.8vw);\n  position: relative;\n  isolation: isolate;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  width: 100vw;\n  height: 100dvh;\n  overflow: hidden;\n  background: var(--cream, #fff9ed);\n}\n#lesson.player-fit > #stage {\n  flex: none;\n  width: min(100%, (100dvh - var(--bar)) * var(--stage-ratio));\n  margin-block: auto;\n}\n#lesson.player-fit > #toolbar {\n  flex: none;\n  width: 100%;\n  font-size: clamp(13px, min(1.22vw, var(--bar) * .27), 42px);\n}\n.player-tools {\n  position:absolute;\n  z-index:4;\n  inset:0 0 auto;\n  min-height:clamp(5px,min(.88vw,1.65vh),24px);\n  padding: min(.8vw,1.5vh,10px) 1% 0;\n  font:600 clamp(13px,1vw,22px) \"Microsoft YaHei UI\",system-ui,sans-serif;\n  color:#17483c;\n}\n@media (pointer:coarse) { .player-tools { min-height:24px; } }\n.player-tools > div[hidden] { display:none; }\n.player-tools > div {\n  display:flex;\n  align-items:center;\n  gap:.55em;\n  background:#fffdf4f5;\n  box-shadow:0 3px 16px #12243b26;\n  border-radius:1em;\n  padding:.42em .75em .42em 1.1em;\n}\n.player-tools strong { flex:1; min-width:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }\n.player-tools button { padding:.62em .82em; border-radius:2em; background:#e1efe6; white-space:nowrap; }\n.player-tools button:last-child, .player-tools button:hover { color:white; background:#00695e; }\n.player-tools:focus-visible { outline:3px solid #7143e2; outline-offset:-3px; }\n@media (prefers-reduced-motion:no-preference) {\n  .player-tools > div { animation:lesson-tools-in .14s ease-out; }\n  @keyframes lesson-tools-in { from { opacity:0; transform:translateY(-6px); } }\n}\n.player-edges {\n  position: absolute;\n  inset: 0 0 var(--bar);\n  pointer-events: none;\n  z-index: -1;\n  overflow: hidden;\n}\n.player-edges img {\n  display: block;\n  width: 100%;\n  height: 100%;\n  object-fit: cover;\n  transform: scale(1.12);\n  filter: blur(2vmin);\n}\n#toolbar {\n  --accent: var(--teal, var(--pine, #245140));\n  --paper: var(--shell, #fff9ed);\n  --pale: color-mix(in srgb, var(--accent) 9%, var(--paper));\n  position: relative;\n  z-index: 5;\n  display: flex;\n  align-items: center;\n  gap: clamp(10px, 2.45vw, 58px);\n  padding: 0 2%;\n  height: var(--bar);\n  background: var(--paper);\n  border-top: 1px solid #23392115;\n  color: var(--ink);\n  font-size: clamp(14px, 1.12vw, 21px);\n  font-weight: 600;\n  white-space: nowrap;\n}\n#toolbar :is(.bar-tools,.bar-position,.bar-steps,.bar-audio) {\n  display: flex;\n  align-items: center;\n  gap: clamp(3px, .5vw, 12px);\n}\n#toolbar button {\n  font: inherit;\n  border-radius: .85em;\n  min-width: 2.7em;\n  min-height: 2.65em;\n  padding: 0 .68em;\n  gap: .4em;\n  line-height: 1.1;\n  touch-action: manipulation;\n  transition: background .14s, scale .14s;\n}\n#toolbar [hidden] { display: none !important; }\n#toolbar svg { width: 1.35em; height: 1.35em; }\n#toolbar #menu { padding-left: .35em; }\n#toolbar .bar-position { flex: 1; gap: .9em; color: #405e54; }\n#toolbar .bar-track { flex: 1; min-width: 0; border-radius: 1em; height: .4em; background: #2339211a; overflow: hidden; }\n#toolbar #meter-fill { background: #df9636; height: 100%; border-radius: inherit; transition: width .32s ease; }\n#toolbar #count { font-variant-numeric: tabular-nums; text-align: right; min-width: 3.5em; }\n#toolbar #skip { min-height: 2.3em; padding: 0 .9em; border-radius: 2em; background: var(--pale); color: var(--accent); }\n#toolbar #skip svg, #toolbar #prev svg { width: 1.1em; height: 1.1em; }\n#toolbar #prev { gap: .18em; }\n#toolbar #replay { color: var(--accent); }\n#toolbar #next {\n  background: var(--accent);\n  color: white;\n  border-radius: 2em;\n  padding: 0 1.25em;\n  margin-bottom: .15em;\n  box-shadow: 0 .18em color-mix(in srgb, var(--accent) 72%, black);\n  font-weight: 700;\n}\n#toolbar #next svg { width: 1em; }\n#toolbar .bar-audio { position: relative; }\n#toolbar #sound[aria-expanded=\"true\"] { background: var(--pale); color: var(--accent); }\n#toolbar #volume-panel {\n  position: absolute;\n  bottom: calc(100% + .85em);\n  left: -.75em;\n  display: flex;\n  align-items: center;\n  gap: .6em;\n  padding: .62em .65em .62em 1.05em;\n  border-radius: 1.1em;\n  background: var(--paper);\n  border: 1px solid #17352d1a;\n  color: var(--accent);\n  box-shadow: 0 .32em 1.6em #152b2938, 0 2px 4px #14232119;\n}\n#toolbar #volume-panel::after {\n  content: '';\n  position: absolute;\n  bottom: -.38em;\n  left: 1.65em;\n  width: .8em;\n  height: .8em;\n  rotate: 45deg;\n  background: inherit;\n}\n#toolbar #volume-panel input {\n  width: clamp(128px, 12vw, 210px);\n  height: 2.5em;\n  margin: 0;\n  font: inherit;\n  cursor: pointer;\n  accent-color: var(--accent);\n  touch-action: none;\n}\n#toolbar #volume-panel input:focus-visible { outline: 3px solid #7143e2; border-radius: .4em; }\n#toolbar .bar-percent { width: 3.6em; text-align: center; font-variant-numeric: tabular-nums; }\n#toolbar #mute { background: var(--pale); font-size: .95em; min-width: 5.35em; min-height: 2.65em; border-radius: 2em; }\n#toolbar #mute svg { width: 1.25em; }\n#toolbar #volume-panel[data-boost=true] input { accent-color:#b95310; }\n#toolbar #volume-panel[data-boost=true] .bar-percent { color:#a5430d; }\n#toolbar .bar-voices, .bar-voices[hidden] { display:none; }\ndialog .bar-voices {\n  --accent:var(--teal,var(--pine,#00695e));\n  display:flex; flex-wrap:wrap; align-items:center; gap:.5em 1em;\n  justify-content:space-between; margin:.8em 0 1em;\n  font-size:clamp(14px,1.12vw,16px); font-weight:600;\n}\ndialog .bar-voices > strong { font-weight:inherit; }\ndialog .voice-options {\n  display:flex; align-items:center; gap:3px; padding:4px;\n  background:color-mix(in srgb,var(--accent) 9%,#fffdf5);\n  border-radius:12px;\n}\ndialog .voice-options span { padding:0 .52em; font-size:.94em; }\ndialog .voice-options button {\n  font:inherit; color:var(--accent); min-height:2.28em; min-width:5.8em;\n  padding:0 .45em; border-radius:9px; gap:.25em; background:transparent;\n}\ndialog .voice-options button[aria-pressed=true] { background:var(--accent); color:#fff; }\ndialog .voice-options button[aria-pressed=false] svg { display:none; }\ndialog .voice-options svg { width:1em; height:1em; }\ndialog .voice-options button:hover { box-shadow:inset 0 0 0 2px var(--accent); }\ndialog .voice-options button:focus-visible { outline:3px solid #d59527; outline-offset:1px; }\n@media(max-width:800px),(max-height:620px) {\n  dialog .bar-voices { gap:.4em; margin:.5em 0; font-size:13px; }\n  dialog .voice-options button { min-width:5.35em; padding:0 .3em; }\n}\n@media(max-width:615px) {\n  dialog .bar-voices { justify-content:center; }\n  dialog .bar-voices > strong { width:100%; text-align:center; }\n}\n@media (hover:hover) {\n  #toolbar button:not(:disabled):hover { background: var(--pale); }\n  #toolbar :is(#next,#skip,#mute):hover { filter: brightness(.94); }\n}\n@media (max-width: 1080px), (max-height: 610px) {\n  /* Keep the slider out of the bottom-center caption area on picture-book slides. */\n  #toolbar[data-captions=\"bottom\"] #volume-panel {\n    left: 50%;\n    transform: translateX(-50%);\n    flex-direction: column;\n    gap: .35em;\n    padding: .75em .45em .45em;\n  }\n  #toolbar[data-captions=\"bottom\"] #volume-panel::after { left: calc(50% - .4em); }\n  #toolbar[data-captions=\"bottom\"] .bar-percent { order: -1; }\n  #toolbar[data-captions=\"bottom\"] #volume-panel input {\n    writing-mode: vertical-lr;\n    direction: rtl;\n    width: 2.65em;\n    height: clamp(80px, 23dvh, 150px);\n  }\n}\n@media (max-width: 900px), (max-height: 490px) {\n  #toolbar { gap: 1.35vw; padding: 0 1.65%; }\n  #toolbar #prev span { display: none; }\n  #toolbar #next { padding-inline: 1em; }\n  #toolbar .bar-position { gap: .5em; }\n}\n@media (max-width: 700px) {\n  #toolbar #menu span, #toolbar #chapter { display: none; }\n  #toolbar button { padding-inline: .46em; min-width: 2.4em; }\n}\n@media (max-width: 775px) {\n  #toolbar #chapter { display:none; }\n}\n@media (max-width: 605px) {\n  #toolbar #skip svg { display:none; }\n  #toolbar #skip { padding-inline:.5em; }\n  #toolbar { gap:4px; font-size:13px; }\n}\n@media (max-width: 540px), (max-height: 340px) {\n  #toolbar .bar-track, #toolbar #skip svg, #toolbar #next svg { display: none; }\n  #toolbar .bar-position { justify-content: center; }\n  #toolbar #skip { padding-inline: .5em; }\n  #toolbar { font-size: 13px; gap: 3px; }\n}\n:root:is([data-motion=\"short\"],[data-transition=\"short\"]) #toolbar #meter-fill { transition-duration: .14s; }\n:root:is([data-motion=\"off\"],[data-transition=\"off\"]) #toolbar #meter-fill { transition: none; }\n@media (prefers-reduced-motion: reduce) {\n  #toolbar #meter-fill, #toolbar button { transition: none; }\n}\n";
     const icons = {
         menu: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
         volume: '<path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14"/>',
@@ -351,7 +397,7 @@ window.LessonPlayer = (() => {
             if (!event.persisted) output.dispose();
         });
 
-        let tools, toolsReplay, showWindowTools;
+        let tools, toolsReplay, closeTools;
         const output = voiceOutput(win, media, () => {
             applyVolume();
             notify?.('当前浏览器无法增强音量，已保留原声。');
@@ -425,47 +471,28 @@ window.LessonPlayer = (() => {
         doc.addEventListener('fullscreenchange', paintFullscreen);
         // The site and the anthology each provide their own cross-lesson toolbar.
         if (win.parent === win) {
-            tools = doc.createElement('details');
+            tools = doc.createElement('div');
             tools.className = 'player-tools';
-            tools.innerHTML = '<summary><span>授课工具</span>' + icon('down') + '</summary>' +
-                '<div><strong></strong><button type="button">课程目录</button>' +
-                '<button type="button">重新播放</button><button type="button">退出全屏</button></div>';
-            tools.querySelector('summary').setAttribute('aria-label', '授课工具');
+            tools.tabIndex = 0;
+            tools.setAttribute('role', 'group');
+            tools.setAttribute('aria-label', '授课工具');
+            tools.innerHTML = '<div hidden><strong></strong><button type="button">课程目录</button>' +
+                '<button type="button">重新播放</button><button type="button">全屏授课</button></div>';
             tools.querySelector('strong').textContent = doc.title;
             root.before(tools);
-            const collapse = () => {
-                tools.open = false;
-            };
-            const actions = [toggleMenu, replay, () => {
-                if (doc.fullscreenElement) return toggleFullscreen();
-                tools.hidden = true;
-            }];
+            closeTools = bindToolShelf(tools, tools.firstElementChild);
+            const actions = [toggleMenu, replay, toggleFullscreen];
             const buttons = tools.querySelectorAll('button');
             toolsReplay = buttons[1];
             toolsReplay.disabled = replayButton.disabled;
             buttons.forEach((button, i) => button.addEventListener('click', () => {
-                collapse();
+                if (i !== 1) closeTools();
                 actions[i]();
             }));
-            doc.addEventListener('pointerdown', event => {
-                if (!tools.contains(event.target)) collapse();
+            doc.addEventListener('fullscreenchange', () => {
+                buttons[2].textContent = doc.fullscreenElement ? '退出全屏' : '全屏授课';
+                closeTools();
             });
-            const browserFull = win.matchMedia('(display-mode: fullscreen)');
-
-            function syncTools() {
-                tools.hidden = !doc.fullscreenElement && !browserFull.matches;
-                buttons[2].textContent = doc.fullscreenElement ? '退出全屏' : '收起工具';
-                collapse();
-            }
-
-            showWindowTools = () => {
-                syncTools();
-                tools.hidden = false;
-                tools.open = true;
-            };
-            browserFull.addEventListener('change', syncTools);
-            doc.addEventListener('fullscreenchange', syncTools);
-            syncTools();
         }
         if (win.parent && win.parent !== win) {
             win.addEventListener('message', event => {
@@ -483,7 +510,6 @@ window.LessonPlayer = (() => {
                 else if (hostMode) win.parent.postMessage('lesson-player:toggle', '*');
                 else await doc.documentElement.requestFullscreen();
             } catch {
-                if (!doc.fullscreenElement) showWindowTools?.();
                 notify('可从浏览器菜单进入全屏，或按 F11。');
             }
         }
@@ -504,9 +530,9 @@ window.LessonPlayer = (() => {
             if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
             const key = event.key.toLowerCase();
             if (menu.open && key !== 'm' && key !== 'v') return;
-            if (tools?.open && key === 'escape') {
-                tools.open = false;
-                tools.querySelector('summary').focus();
+            if (tools && !tools.firstElementChild.hidden && key === 'escape') {
+                closeTools();
+                find('#menu').focus({preventScroll: true});
                 return;
             }
             if (key === ' ' && tools?.contains(event.target)) return;
@@ -536,7 +562,7 @@ window.LessonPlayer = (() => {
         });
 
         function update({index, total, chapter, skipTo, finish, question}) {
-            if (tools) tools.open = false;
+            closeTools?.();
             paintEdges?.();
             closePanel();
             find('#chapter').textContent = chapter;
@@ -560,5 +586,5 @@ window.LessonPlayer = (() => {
     }
 
     // Increase revision when publishing changes within the same lesson API.
-    return {api: 1, revision: 8, version, mount, icon};
+    return {api: 1, revision: 10, version, mount, icon};
 })();

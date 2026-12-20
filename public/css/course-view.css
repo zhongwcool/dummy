@@ -233,10 +233,27 @@ header p {
     padding: 0 16px 0 22px;
 }
 
-#toolToggle, .controls {
+#toolShelf {
     position: absolute;
-    z-index: 1;
-    inset: 10px 10px auto;
+    z-index: 2;
+    inset: 0 0 auto;
+    min-height: clamp(5px, min(.88cqw, 1.65vh), 24px);
+    padding: min(.8cqw, 1.5vh, 10px) 10px 0;
+}
+
+@media (pointer: coarse) {
+    #toolShelf {
+        min-height: 24px;
+    }
+}
+
+#toolShelf:focus-visible {
+    outline: 3px solid var(--blue);
+    outline-offset: -3px;
+}
+
+.controls {
+    padding: 7px 8px 7px 14px;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -245,59 +262,6 @@ header p {
     border: 1px solid #16223a1a;
     border-radius: 14px;
     box-shadow: 0 3px 16px #12243b1c;
-}
-
-.controls {
-    padding: 7px 52px 7px 14px;
-}
-
-#toolToggle {
-    inset: 12px auto auto 0;
-    z-index: 2;
-    padding: 0;
-    height: 36px;
-    width: clamp(19px, 3cqw, 44px);
-    font-size: clamp(12px, .85vw, 15px);
-    color: #203657;
-    border-radius: 0 12px 12px 0;
-    border-left: 0;
-}
-
-#toolToggle[aria-expanded=false]:is(:hover,:focus-visible) {
-    width: auto;
-    padding-inline: 12px;
-}
-
-#toolToggle[aria-expanded=false]:not(:hover,:focus-visible) span {
-    display: none;
-}
-
-#toolToggle[aria-expanded=false] svg {
-    width: 1.15em;
-    height: 1.15em;
-}
-
-#toolToggle[aria-expanded=true] {
-    inset: 18px 18px auto auto;
-    border-radius: 50%;
-    height: 37px;
-    width: 37px;
-    border: 0;
-    background: #f2f5fa;
-    box-shadow: none;
-}
-
-#toolToggle[aria-expanded=true] span {
-    display: none;
-}
-
-#toolToggle[aria-expanded=true] svg {
-    transform: rotate(180deg);
-}
-
-#toolToggle:hover {
-    color: var(--blue);
-    background: white;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -575,7 +539,6 @@ header p {
     .controls h2 {
         flex-basis: 100%;
         min-height: 36px;
-        padding-right: 42px;
         font-size: 15px;
     }
 
@@ -652,8 +615,4 @@ body.presenting {
 .presenting #stage, #player:fullscreen #stage {
     height: 100%;
     aspect-ratio: auto;
-}
-
-#toolToggle[aria-expanded=false]:not(:hover, :focus-visible) {
-    opacity: .85;
 }

@@ -1,7 +1,7 @@
 {
-  "version": "1.3.1",
+  "version": "1.4.1",
   "api": 1,
-  "revision": 8,
-  "sha256": "+15bo63oGHMiUUBk+21oy+sZCvAUeTeCI0/xcSV946E=",
-  "signature": "qfedwWdBBLmnKc6jJuR5BikwwKTGnuw8MBzesZ8L9z7EnAktmSJvK9is/lY7XdCpyMvYH3zkYbZD+dIIM3QCIQ=="
+  "revision": 10,
+  "sha256": "3nWiONFEzhSHlOvs6+j7Nett1ML7EsCA1QDl839Zw3I=",
+  "signature": "PbE8sl7KtlhlhXn6IDMXYRA1qtTh1ePIdF7U9FShFtI9Kj7mRVSm6d/7ZqX0kqE1Y8ZkOfIP+wZC0hKH5lfDvQ=="
 }
