@@ -273,7 +273,7 @@ input[type=checkbox] {
     border-radius: 9px;
 }
 
-@container library (max-width: 610px) {
+@container library (max-width: 670px) {
     .selection {
         width: 100%;
     }
@@ -287,20 +287,28 @@ input[type=checkbox] {
     }
 }
 
-@container library (max-width: 510px) {
+@container library (max-width: 560px) {
+    #library .record {
+        flex-wrap: wrap;
+        align-items: flex-start;
+        row-gap: 8px;
+        padding: 10px 0;
+    }
+
+    #library .record > input[type=checkbox] {
+        margin-top: 3px;
+    }
+
     #library .actions {
-        display: grid;
-        grid-template-columns: repeat(2, auto);
-        gap: 4px;
+        flex-basis: 100%;
+        padding-left: 24px;
+        flex-wrap: wrap;
+        gap: 5px;
     }
 
     #library .actions button {
-        padding: 7px 9px;
+        padding: 6px 9px;
         font-size: 13px;
-    }
-
-    #library .record {
-        padding: 6px 0;
     }
 
     #library .file-meta {
@@ -596,6 +604,117 @@ dialog form > small {
     margin-top: 10px;
 }
 
+.replace-current {
+    margin-top: 14px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: #f5f7fc;
+    border: 1px solid #e3e8f4;
+}
+
+.replace-current strong {
+    display: block;
+    font-size: 15px;
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.replace-current small {
+    margin-top: 4px;
+    font-size: 12px;
+}
+
+#replaceZone {
+    display: grid;
+    justify-items: center;
+    white-space: normal;
+    width: 100%;
+    margin-top: 14px;
+    padding: 20px 14px;
+    gap: 10px;
+    color: #294bd9;
+    background: #f2f6ff;
+    border: 1.5px dashed #a0b4f9;
+    border-radius: 16px;
+    text-align: center;
+}
+
+#replaceZone.dragging, #replaceZone:hover {
+    background: #e5ebff;
+    border-color: var(--accent);
+}
+
+#replaceZone.selected {
+    color: #146c4e;
+    background: #eefaf5;
+    border-color: #6bc4a2;
+    border-style: solid;
+}
+
+#replaceZone.selected:hover {
+    background: #e3f6ee;
+    border-color: #1c8c64;
+}
+
+#replaceZone strong {
+    color: #243656;
+    font-size: 15px;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#replaceZone.selected strong {
+    color: #10553e;
+}
+
+#replaceZone .upload-icon {
+    border-radius: 50%;
+    background: white;
+    width: 44px;
+    height: 44px;
+    box-shadow: var(--shadow-low);
+}
+
+#replaceZone.selected .upload-icon {
+    color: #147557;
+}
+
+#replaceZone .pick {
+    background: var(--accent);
+    border-radius: 12px;
+    color: white;
+    padding: 7px 18px;
+    font-size: 13px;
+}
+
+#replaceZone.selected .pick {
+    background: #177d5c;
+}
+
+#replaceZone small {
+    font-size: 12px;
+}
+
+#replaceZone > * {
+    pointer-events: none;
+}
+
+.sync-title {
+    margin-top: 14px;
+    align-items: flex-start;
+    cursor: pointer;
+    font-size: 13px;
+    color: #2d3b54;
+}
+
+.sync-title input[type=checkbox] {
+    margin-top: 2px;
+}
+
 #preview .row-line {
     gap: 8px;
 }
@@ -710,7 +829,7 @@ dialog form > small {
         min-height: 34px;
     }
 
-    #outline .grip, #sortHint {
+    #outline .grip, #sortHint, #outline [data-action="replace"] span {
         display: none;
     }
 

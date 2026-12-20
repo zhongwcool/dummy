@@ -6,7 +6,7 @@
     <title>课程与课件 · 控制台</title>
     <link href="/css/admin.css?v=account3" rel="stylesheet">
     <link href="/css/courses.css?v=8" rel="stylesheet">
-    <link href="/css/admin-courses.css?v=5" rel="stylesheet">
+    <link href="/css/admin-courses.css?v=6" rel="stylesheet">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -187,6 +187,34 @@
         </footer>
     </form>
 </dialog>
+<dialog id="replaceDialog" aria-labelledby="replaceDialogTitle">
+    <form id="replaceForm">
+        <div class="toolbar"><h2 id="replaceDialogTitle">替换课件</h2>
+            <button type="button" data-close aria-label="关闭">×</button>
+        </div>
+        <div class="replace-current">
+            <strong id="replaceCurrentTitle"></strong>
+            <small id="replaceCurrentMeta"></small>
+        </div>
+        <button type="button" id="replaceZone" aria-label="选择或拖拽用于替换的 HTML 课件文件" autofocus>
+            <span class="upload-icon"><svg><use href="#icon-upload"/></svg></span>
+            <strong id="replaceZoneTitle">拖拽新的 HTML 文件到这里</strong>
+            <span class="pick" id="replaceZoneAction">选择文件</span>
+            <small id="replaceZoneMeta">仅支持单个 .html / .htm 文件，不超过 20 MB</small>
+        </button>
+        <input type="file" id="replaceInput" accept=".html,.htm,text/html" hidden>
+        <label class="row-line sync-title" id="syncTitleWrap" hidden>
+            <input type="checkbox" id="syncTitle">
+            <span>同时将课件名称更新为「<strong id="syncTitleText"></strong>」</span>
+        </label>
+        <small id="replaceHint"></small>
+        <p class="error" role="alert"></p>
+        <footer>
+            <button type="button" data-close>取消</button>
+            <button class="primary" type="submit" id="confirmReplace" disabled>确认替换</button>
+        </footer>
+    </form>
+</dialog>
 <dialog id="addDialog" aria-labelledby="addTitle">
     <form id="addForm">
         <div class="toolbar"><h2 id="addTitle">添加到课程</h2>
@@ -220,6 +248,6 @@
     <iframe title="课件预览" sandbox="allow-scripts" allow="fullscreen *" referrerpolicy="no-referrer"></iframe>
 </dialog>
 <script src="/js/admin-common.js?v=account2"></script>
-<script type="module" src="/js/admin-courses.js?v=6"></script>
+<script type="module" src="/js/admin-courses.js?v=7"></script>
 </body>
 </html>

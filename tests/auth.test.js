@@ -444,28 +444,51 @@ test('HTML 课件上传、草稿隔离、课程排序、发布、撤回及引用
     assert.equal(content.headers['content-security-policy'], preview.headers['content-security-policy']);
 
     const fileUrl = '/courseware/' + first;
+    assert.equal((await write('PUT', fileUrl, {})).status, 400);
     assert.equal((await write('PUT', fileUrl, {title: ' '})).status, 400);
     const renamed = await write('PUT', fileUrl, {title: '课件新名称'});
     assert.equal(renamed.status, 200);
     assert.equal(renamed.json.courseware.title, '课件新名称');
     assert.equal(renamed.json.courseware.originalName, '小小英语探险家.html');
     assert.equal((await jsonFetch(lesson)).text, html);
-    const replace = (name, body) => {
+    const replace = (name, body, title) => {
         const form = new FormData();
-        form.append('title', '英语探险第二版');
+        if (title !== undefined) form.append('title', title);
         form.append('file', new Blob([body], {type: 'text/html'}), name);
         return fetch(baseUrl + api + fileUrl, {method: 'PUT', headers, body: form});
     };
-    assert.equal((await replace('无效.html', 'not HTML')).status, 400);
+    assert.equal((await replace('无效.html', 'not HTML', '英语探险第二版')).status, 400);
     assert.equal((await jsonFetch(lesson)).text, html);
     const newHtml = '<html><body>第二版</body></html>';
-    const replacement = await replace('新版.html', newHtml);
+    const replacement = await replace('新版.html', newHtml, '英语探险第二版');
     assert.equal(replacement.status, 200);
     assert.equal((await replacement.json()).courseware.originalName, '新版.html');
     assert.equal((await jsonFetch(lesson)).text, newHtml);
     assert.deepEqual((await jsonFetch(api + path)).json.course.lessons.map(({id, title}) => ({id, title})), [
         {id: second, title: '复习'}, {id: first, title: '英语探险第二版'}
     ]);
+
+    // 仅替换单个课件文件（不传 title）：保留原名称与短码，且不影响已发布课程列表、更新时间与目录顺序
+    const publishedListBefore = (await jsonFetch(api)).json.courses;
+    assert.equal((await replace('无效单替.html', 'plain text')).status, 400);
+    assert.equal((await jsonFetch(lesson)).text, newHtml);
+    const thirdHtml = '<!doctype html><title>新文件内部标题</title><body>第三版</body>';
+    const fileOnlyRes = await replace('第三版.html', thirdHtml);
+    assert.equal(fileOnlyRes.status, 200);
+    const fileOnlyData = await fileOnlyRes.json();
+    assert.equal(fileOnlyData.courseware.id, first);
+    assert.equal(fileOnlyData.courseware.code, a.courseware.code);
+    assert.equal(fileOnlyData.courseware.title, '英语探险第二版');
+    assert.equal(fileOnlyData.courseware.originalName, '第三版.html');
+    assert.equal(fileOnlyData.courseware.size, Buffer.byteLength(thirdHtml));
+    assert.equal((await jsonFetch(lesson)).text, thirdHtml);
+    assert.deepEqual((await jsonFetch(api)).json.courses, publishedListBefore);
+    const pageAfterReplace = await jsonFetch(publicUrl);
+    assert.equal(pageAfterReplace.status, 200);
+    assert.deepEqual(
+        [...pageAfterReplace.text.matchAll(/href="#([^"]+)"/g)].map(m => m[1]),
+        publishedListBefore[0].lessons.map(item => item.code)
+    );
 
     const other = await write('POST', '', {...published, coursewareIds: [second]});
     const otherPath = '/' + other.json.course.id;

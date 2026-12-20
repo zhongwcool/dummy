@@ -66,13 +66,16 @@ async function addCourseware({title, originalName, html}) {
     }
 }
 
-// 原位更新，课程引用及排序保持不变。只改标题时无需读写 HTML。
+// 原位更新，课程引用、排序及已发布课程列表保持不变。只改标题时无需读写 HTML，只替换文件时保留原名称。
 async function updateCourseware(id, title, file) {
     const result = await db.query(`
-        UPDATE courseware SET title = $2, original_name = COALESCE($3, original_name),
-            html = COALESCE($4, html), uploaded_at = CASE WHEN $3 IS NULL THEN uploaded_at ELSE NOW() END
+        UPDATE courseware
+        SET title = COALESCE($2, title),
+            original_name = COALESCE($3, original_name),
+            html = COALESCE($4, html),
+            uploaded_at = CASE WHEN $3 IS NULL THEN uploaded_at ELSE NOW() END
         WHERE id = $1 RETURNING ${coursewareFields}
-    `, [id, title, file?.originalName, file?.html]);
+    `, [id, title ?? null, file?.originalName ?? null, file?.html ?? null]);
     return result.rows[0];
 }
 

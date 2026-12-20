@@ -126,11 +126,18 @@ router.post('/courseware', receiveFile, readHtml, handle(async (req, res) => {
 }));
 
 router.put('/courseware/:coursewareId', receiveFile, readHtml, handle(async (req, res) => {
-    const title = req.body?.title;
-    if (typeof title !== 'string' || !title.trim() || title.trim().length > 120 || title.includes('\0')) {
-        return fail(res, 400, '请填写 1 至 120 字的课件名称');
+    const hasTitle = Boolean(req.body && Object.hasOwn(req.body, 'title') && req.body.title !== undefined);
+    let nextTitle = null;
+    if (hasTitle) {
+        const title = req.body.title;
+        if (typeof title !== 'string' || !title.trim() || title.trim().length > 120 || title.includes('\0')) {
+            return fail(res, 400, '请填写 1 至 120 字的课件名称');
+        }
+        nextTitle = title.trim();
+    } else if (!req.courseware) {
+        return fail(res, 400, '请填写课件名称或上传替换文件');
     }
-    const courseware = await coursesDb.updateCourseware(req.params.coursewareId, title.trim(), req.courseware);
+    const courseware = await coursesDb.updateCourseware(req.params.coursewareId, nextTitle, req.courseware);
     if (!courseware) return fail(res, 404, '课件不存在');
     res.json({success: true, courseware});
 }));

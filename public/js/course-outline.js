@@ -6,12 +6,13 @@ import {
     openDialog,
     preview,
     publicLinks,
+    replaceCourseware,
     run,
     saveCourse,
     stateLabel
-} from './course-admin-common.js?v=6';
+} from './course-admin-common.js?v=7';
 
-export function initOutline(course, files) {
+export function initOutline(course, files, courses = [course]) {
     const outline = course.lessons.map(lesson => lesson.id);
     const list = $('outline');
     const shelf = $('shelf');
@@ -59,15 +60,19 @@ export function initOutline(course, files) {
         $('previewOutline').disabled = !outline.length;
         $('publish').textContent = course.published ? '下架' : '发布';
         $('publish').disabled = !course.published && !outline.length;
-        list.innerHTML = outline.map((id, i) => `
+        list.innerHTML = outline.map((id, i) => {
+            const item = index.get(id);
+            return `
             <li class="row-line" data-id="${id}" draggable="true">
                 <span class="grip" aria-hidden="true">⠿</span>
                 <span class="number">${i + 1}</span>
-                <strong class="grow">${escapeHtml(index.get(id)?.title || '课件已被删除，请移除')}</strong>
+                <strong class="grow">${escapeHtml(item?.title || '课件已被删除，请移除')}</strong>
+                ${item ? `<button data-action="replace" aria-label="替换第 ${i + 1} 课课件文件">替换<span>文件</span></button>` : ''}
                 <button data-action="up" aria-label="上移第 ${i + 1} 课" ${i === 0 ? 'disabled' : ''}>↑</button>
                 <button data-action="down" aria-label="下移第 ${i + 1} 课" ${i === outline.length - 1 ? 'disabled' : ''}>↓</button>
                 <button data-action="remove">移除</button>
-            </li>`).join('') || '<li class="empty">目录为空，点击「添加课件」选择课程内容。</li>';
+            </li>`;
+        }).join('') || '<li class="empty">目录为空，点击「添加课件」选择课程内容。</li>';
     }
 
     function move(from, to) {
@@ -111,9 +116,25 @@ export function initOutline(course, files) {
         clearDrop();
     };
     list.onclick = event => {
-        const action = event.target.dataset.action;
+        const action = event.target.closest('button')?.dataset.action;
         if (!action) return;
-        const i = outline.indexOf(event.target.closest('li').dataset.id);
+        const id = event.target.closest('li').dataset.id;
+        const i = outline.indexOf(id);
+        if (action === 'replace') {
+            const file = files.find(item => item.id === id);
+            if (!file) return;
+            const used = courses.filter(c => c.lessons.some(lesson => lesson.id === id));
+            replaceCourseware(file, used, updated => {
+                files = files.map(item => item.id === updated.id ? updated : item);
+                for (const c of courses) {
+                    for (const lesson of c.lessons) {
+                        if (lesson.id === updated.id) lesson.title = updated.title;
+                    }
+                }
+                render();
+            });
+            return;
+        }
         if (action === 'remove') {
             outline.splice(i, 1);
             notify();
@@ -148,7 +169,9 @@ export function initOutline(course, files) {
     };
     $('shelfSearch').oninput = renderShelf;
     $('refreshShelf').onclick = () => run(async () => {
-        files = (await apiRequest(api + '/manage')).courseware;
+        const data = await apiRequest(api + '/manage');
+        files = data.courseware;
+        courses = data.courses;
         const available = new Set(files.map(file => file.id));
         for (const id of pending) {
             if (!available.has(id)) pending.delete(id);
@@ -166,6 +189,7 @@ export function initOutline(course, files) {
     async function persist(published) {
         if (published && !outline.length) throw new Error('已发布课程至少需要一份课件，也可以先下架。');
         course = await saveCourse(course, {published, coursewareIds: outline});
+        courses = courses.map(c => c.id === course.id ? course : c);
         render();
         notify(published ? '课程已公开，目录已同步到课程中心。' : '已保存为草稿，仅管理员可见。');
     }

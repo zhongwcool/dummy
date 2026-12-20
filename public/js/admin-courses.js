@@ -9,11 +9,13 @@ import {
     outlineUrl,
     preview,
     publicLinks,
+    replaceCourseware,
     run,
     saveCourse,
-    stateLabel
-} from './course-admin-common.js?v=6';
-import {initOutline} from './course-outline.js?v=6';
+    stateLabel,
+    validateCoursewareFile
+} from './course-admin-common.js?v=7';
+import {initOutline} from './course-outline.js?v=7';
 import {enableCourseLinks} from './course-links.js?v=1';
 
 const path = location.pathname.replace(/\/$/, '');
@@ -158,6 +160,7 @@ function renderFiles() {
             </div>
             <div class="actions" role="group" aria-label="${title}">
                 <button data-action="preview">预览</button>
+                <button data-action="replace">替换</button>
                 <button data-action="edit">编辑</button>
                 <button data-action="add" class="accent" aria-label="添加到课程">添加<span>到课程</span></button>
                 <button data-action="delete" class="danger">删除</button>
@@ -211,9 +214,15 @@ function chooseCourse(ids) {
     openDialog('addDialog');
 }
 
-function validateFile(file) {
-    if (!/\.html?$/i.test(file.name)) throw new Error('请选择 .html 或 .htm 文件');
-    if (file.size > 20 * 1024 * 1024) throw new Error('文件超过 20 MB');
+function applyUpdatedFile(updated) {
+    files = files.map(f => f.id === updated.id ? updated : f)
+        .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
+    for (const course of courses) {
+        for (const lesson of course.lessons) {
+            if (lesson.id === updated.id) lesson.title = updated.title;
+        }
+    }
+    renderFiles();
 }
 
 function editFile(file, used) {
@@ -230,14 +239,12 @@ function editFile(file, used) {
             body.append('title', title);
             const replacement = $('replacement').files[0];
             if (replacement) {
-                validateFile(replacement);
+                validateCoursewareFile(replacement);
                 body.append('file', replacement);
             }
             const data = await apiRequest(api + '/courseware/' + file.id, {method: 'PUT', body});
-            files = files.map(f => f.id === file.id ? data.courseware : f)
-                .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
             $('fileDialog').close();
-            renderFiles();
+            applyUpdatedFile(data.courseware);
             notify('课件已更新。');
         });
     };
@@ -250,6 +257,7 @@ function fileAction(event) {
     const file = files.find(f => f.id === event.target.closest('li').dataset.id);
     const used = references(file.id);
     if (action === 'preview') return preview([file]);
+    if (action === 'replace') return replaceCourseware(file, used, applyUpdatedFile);
     if (action === 'edit') return editFile(file, used);
     if (action === 'add') return chooseCourse([file.id]);
     if (action === 'usage' || (action === 'delete' && used.length)) {
@@ -278,7 +286,7 @@ async function uploadFiles(batch) {
     for (const [i, file] of batch.entries()) {
         notify(`正在上传 ${i + 1} / ${batch.length} · ${file.name}`, false, status);
         try {
-            validateFile(file);
+            validateCoursewareFile(file);
             const body = new FormData();
             body.append('file', file);
             const data = await apiRequest(api + '/courseware', {method: 'POST', body});
@@ -348,7 +356,7 @@ run(async () => {
             $('tabs').hidden = false;
             throw new Error('该课程不存在或已被删除，请返回课程管理。');
         }
-        initOutline(course, files);
+        initOutline(course, files, courses);
     } else {
         $('tabs').hidden = false;
         $(onCourses ? 'courseTab' : 'fileTab').setAttribute('aria-current', 'page');
