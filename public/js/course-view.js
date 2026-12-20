@@ -12,11 +12,49 @@ const progress = courseProgress(list.dataset.course, ids);
 const markLesson = $('markLesson');
 const share = document.querySelector('[data-copy-course]');
 const full = $('full');
+const tools = $('teachingTools');
+const toolToggle = $('toolToggle');
+const frameElement = () => $('stage').firstElementChild;
 let current = -1;
 
 enableCourseLinks(document.querySelector('.topbar'));
 share.hidden = false;
 player.hidden = false;
+
+let hideTimer;
+
+function scheduleHide(delay = 3200) {
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => {
+        if (tools.querySelector(':focus-visible') || toolToggle.matches(':focus-visible')) return;
+        setTools(false);
+    }, delay);
+}
+
+function setTools(open) {
+    clearTimeout(hideTimer);
+    const hadFocus = tools.contains(document.activeElement) || document.activeElement === toolToggle;
+    tools.hidden = !open;
+    toolToggle.setAttribute('aria-expanded', String(open));
+    toolToggle.title = open ? '收起授课工具' : '显示授课工具';
+    if (open) scheduleHide();
+    else if (hadFocus && document.hasFocus()) frameElement()?.focus({preventScroll: true});
+}
+
+toolToggle.onclick = () => setTools(tools.hidden);
+for (const element of [tools, toolToggle]) {
+    element.addEventListener('pointermove', () => {
+        if (!tools.hidden) scheduleHide();
+    });
+    element.addEventListener('focusout', () => scheduleHide(500));
+}
+tools.addEventListener('pointerleave', () => {
+    if (!tools.hidden) scheduleHide(1000);
+});
+window.addEventListener('blur', () => setTools(false));
+document.addEventListener('pointerdown', event => {
+    if (!tools.hidden && !tools.contains(event.target) && !toolToggle.contains(event.target)) setTools(false);
+});
 
 function renderMark() {
     const done = progress.completed.has(ids[current]);
@@ -78,6 +116,13 @@ function showLesson() {
 
     // 换课时只创建当前课件的隔离窗口，避免 iframe 导航重复占用浏览器历史。
     const frame = $('lessonFrame').content.firstElementChild.cloneNode();
+    frame.addEventListener('load', () => {
+        syncPresentation();
+        if (current === index && document.body.classList.contains('presenting')) {
+            setTools(false);
+            frame.focus({preventScroll: true});
+        }
+    });
     frame.title = title;
     frame.src = `/api/courses/${list.dataset.course}/lessons/${ids[index]}`;
     $('stage').replaceChildren(frame);
@@ -106,14 +151,26 @@ list.addEventListener('click', event => {
 window.addEventListener('hashchange', showLesson);
 showLesson();
 renderProgress();
+setTools(true);
 if (location.hash || current > 0) focusPlayer();
+
+function syncPresentation() {
+    // The isolated frame has an opaque origin. Share only the display mode.
+    frameElement()?.contentWindow?.postMessage({
+        type: 'lesson-player:mode',
+        mode: document.body.classList.contains('presenting') ? 'full' : 'inline'
+    }, '*');
+}
 
 function setPresentation(active) {
     document.body.classList.toggle('presenting', active);
     full.querySelector('span').textContent = active ? '退出全屏' : '全屏授课';
+    setTools(false);
+    syncPresentation();
+    frameElement()?.focus({preventScroll: true});
 }
 
-full.onclick = async () => {
+async function togglePresentation() {
     if (document.fullscreenElement === player) return document.exitFullscreen();
     if (document.body.classList.contains('presenting')) return setPresentation(false);
     if (document.fullscreenEnabled) {
@@ -125,10 +182,27 @@ full.onclick = async () => {
         }
     }
     setPresentation(true);
-};
+}
+
+full.onclick = togglePresentation;
+window.addEventListener('message', event => {
+    if (!event.source || event.source !== frameElement()?.contentWindow) return;
+    if (event.data === 'lesson-player:ready') syncPresentation();
+    if (event.data === 'lesson-player:toggle' && navigator.userActivation?.isActive) {
+        togglePresentation();
+    }
+    if (event.data === 'lesson-player:exit' && !document.fullscreenElement &&
+        document.body.classList.contains('presenting')) setPresentation(false);
+});
 document.addEventListener('fullscreenchange', () => {
     setPresentation(document.fullscreenElement === player);
 });
 document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !document.fullscreenElement) setPresentation(false);
+    if (event.key !== 'Escape') return;
+    if (!tools.hidden) {
+        setTools(false);
+        toolToggle.focus({preventScroll: true});
+    } else if (!document.fullscreenElement && document.body.classList.contains('presenting')) {
+        setPresentation(false);
+    }
 });

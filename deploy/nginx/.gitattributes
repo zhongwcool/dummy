@@ -1,0 +1,3 @@
+# The signed scripts must keep their original bytes on every operating system.
+html/player/**/*.js -text
+html/player/*.json text eol=lf

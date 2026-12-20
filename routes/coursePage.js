@@ -19,7 +19,7 @@ function renderPage(course) {
     <meta property="og:type" content="article">
     <meta property="og:title" content="${title}">
     <meta property="og:description" content="${description || title}">
-    <link href="/css/course-view.css?v=5" rel="stylesheet">
+    <link href="/css/course-view.css?v=6" rel="stylesheet">
 </head>
 <body>
 <main>
@@ -63,7 +63,11 @@ function renderLessons(course) {
         </li>`).join('');
     return `<div class="classroom">
         <section id="player" aria-label="授课区" hidden>
-            <div class="controls">
+            <button id="toolToggle" aria-controls="teachingTools" aria-expanded="false" aria-label="授课工具">
+                <span>授课工具</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="controls" id="teachingTools" hidden>
                 <h2 aria-live="polite"><span id="position"></span><span id="lessonTitle"></span></h2>
                 <button id="markLesson" aria-pressed="false">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>
@@ -90,7 +94,7 @@ function renderLessons(course) {
     <template id="lessonFrame">
         <iframe sandbox="allow-scripts" allow="fullscreen *" referrerpolicy="no-referrer"></iframe>
     </template>
-    <script type="module" src="/js/course-view.js?v=4"></script>`;
+    <script type="module" src="/js/course-view.js?v=5"></script>`;
 }
 
 module.exports = async function coursePage(req, res, next) {

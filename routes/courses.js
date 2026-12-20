@@ -5,6 +5,7 @@ const {verifyToken, checkRole} = require('../middleware/auth');
 const {ROLES} = require('../utils/roles');
 const {getTrustedOrigins} = require('../lib/auth');
 const coursesDb = require('../utils/coursesDb');
+const {withCoursePlayer} = require('../utils/withCoursePlayer');
 
 const router = express.Router();
 const MAX_HTML_SIZE = 20 * 1024 * 1024;
@@ -42,7 +43,7 @@ function checkOrigin(req, res, next) {
 
 const adminOnly = [verifyToken, checkRole([ROLES.ADMIN]), checkOrigin];
 
-function sendHtml(res, html) {
+async function sendHtml(res, html) {
     if (!html) return fail(res, 404, '课件不存在或课程未发布');
     // 直接打开内容地址也必须隔离来源，不能让上传的脚本获得本站的会话权限。
     res.set({
@@ -54,7 +55,7 @@ function sendHtml(res, html) {
         'X-Content-Type-Options': 'nosniff',
         'Referrer-Policy': 'no-referrer'
     });
-    res.type('html').send(html);
+    res.type('html').send(await withCoursePlayer(html));
 }
 
 router.use((req, res, next) => {
@@ -80,14 +81,14 @@ router.get('/:id', handle(async (req, res) => {
 }));
 
 router.get('/:id/lessons/:coursewareId', handle(async (req, res) => {
-    sendHtml(res, await coursesDb.getLessonHtml(req.params.id, req.params.coursewareId));
+    return sendHtml(res, await coursesDb.getLessonHtml(req.params.id, req.params.coursewareId));
 }));
 
 // 先鉴权，再接收 multipart 文件。此后的所有接口仅对管理员开放。
 router.use(adminOnly);
 
 router.get('/courseware/:coursewareId/preview', handle(async (req, res) => {
-    sendHtml(res, await coursesDb.getPreviewHtml(req.params.coursewareId));
+    return sendHtml(res, await coursesDb.getPreviewHtml(req.params.coursewareId));
 }));
 
 function receiveFile(req, res, next) {
