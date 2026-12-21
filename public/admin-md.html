@@ -44,12 +44,112 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
-<script src="/js/admin-common.js?v=account2"></script>
+<script src="/js/admin-common.js?v=undo1"></script>
 <script>
     const MAX_SIZE = 5 * 1024 * 1024;
     const ALLOWED_EXT_RE = /\.(md|markdown|mdown|mkd)$/i;
+    const INFLIGHT_DELETES_KEY = 'mdInflightDeletes';
     let uploadModal;
     let canDeleteMd = false;
+
+    function readInflightDeletes() {
+        try {
+            const raw = JSON.parse(sessionStorage.getItem(INFLIGHT_DELETES_KEY) || '[]');
+            return Array.isArray(raw) ? raw.filter(Boolean) : [];
+        } catch (_) {
+            return [];
+        }
+    }
+
+    function writeInflightDeletes(list) {
+        try {
+            if (!list.length) {
+                sessionStorage.removeItem(INFLIGHT_DELETES_KEY);
+            } else {
+                sessionStorage.setItem(INFLIGHT_DELETES_KEY, JSON.stringify(list));
+            }
+        } catch (_) {
+            // ignore storage errors
+        }
+    }
+
+    function addInflightDelete(filename) {
+        if (!filename) return;
+        const list = readInflightDeletes();
+        if (list.indexOf(filename) === -1) {
+            list.push(filename);
+            writeInflightDeletes(list);
+        }
+    }
+
+    function removeInflightDelete(filename) {
+        if (!filename) return;
+        const list = readInflightDeletes().filter(function (name) {
+            return name !== filename;
+        });
+        writeInflightDeletes(list);
+    }
+
+    async function flushInflightDeletes() {
+        const pending = readInflightDeletes();
+        if (!pending.length) return;
+        for (const filename of pending) {
+            try {
+                const response = await fetch(`/api/md/${encodeURIComponent(filename)}`, {
+                    method: 'DELETE',
+                    credentials: 'same-origin',
+                    headers: authHeaders()
+                });
+                if (response.ok || response.status === 404 || response.status === 400 || response.status === 403) {
+                    removeInflightDelete(filename);
+                } else if (response.status === 401) {
+                    clearAuth();
+                    location.replace('/admin');
+                    return;
+                }
+            } catch (_) {
+                // ignore network error and let loadFiles reflect server state
+            }
+        }
+    }
+
+    function purgeTrashToken(token) {
+        if (!token) return;
+        fetch(`/api/md/trash/${encodeURIComponent(token)}`, {
+            method: 'DELETE',
+            credentials: 'same-origin',
+            headers: authHeaders(),
+            keepalive: true
+        }).catch(function () {
+            // ignore cleanup errors; server auto-purges after grace window
+        });
+    }
+
+    function syncGroupVisibility(groupWrap, titleEl, dateKey) {
+        if (!groupWrap || !groupWrap.isConnected) return;
+        const visibleCount = groupWrap.querySelectorAll('.md-admin-item:not([hidden])').length;
+        if (titleEl) {
+            titleEl.textContent = `${dateKey} (${visibleCount})`;
+        }
+        groupWrap.hidden = visibleCount === 0;
+    }
+
+    function syncEmptyState() {
+        const list = document.getElementById('mdList');
+        const visibleItems = list.querySelectorAll('.md-admin-item:not([hidden])').length;
+        let placeholder = list.querySelector('[data-empty-placeholder]');
+        if (visibleItems === 0) {
+            if (!placeholder) {
+                placeholder = document.createElement('div');
+                placeholder.className = 'surface p-4 text-muted';
+                placeholder.setAttribute('data-empty-placeholder', '');
+                placeholder.textContent = '暂无 Markdown 文档';
+                list.appendChild(placeholder);
+            }
+        } else if (placeholder) {
+            placeholder.remove();
+        }
+    }
 
     document.addEventListener('DOMContentLoaded', async function () {
         const user = await requireAdminAuth();
@@ -80,6 +180,7 @@
             uploadFiles(event.dataTransfer.files);
         });
 
+        await flushInflightDeletes();
         loadFiles();
     });
 
@@ -133,10 +234,10 @@
     async function loadFiles() {
         const list = document.getElementById('mdList');
         try {
-            const data = await apiRequest('/api/md/list');
+            const data = await apiRequest('/api/md/list', {cache: 'no-store'});
             const files = data.files || [];
             if (!files.length) {
-                list.innerHTML = '<div class="surface p-4 text-muted">暂无 Markdown 文档</div>';
+                list.innerHTML = '<div class="surface p-4 text-muted" data-empty-placeholder>暂无 Markdown 文档</div>';
                 return;
             }
 
@@ -194,23 +295,112 @@
                     });
 
                     const deleteBtn = card.querySelector('.delete-btn');
+                    let deleting = false;
                     if (deleteBtn) deleteBtn.addEventListener('click', function () {
-                        scheduleUndoableDelete({
+                        if (deleting) return;
+                        deleting = true;
+
+                        let deleteResult = null;
+                        let deleteError = null;
+                        let undoRequested = false;
+                        let finalized = false;
+                        let trashPurged = false;
+                        let deletePromise = null;
+
+                        function purgeOnce() {
+                            if (trashPurged || !deleteResult || !deleteResult.undoToken) {
+                                return;
+                            }
+                            trashPurged = true;
+                            purgeTrashToken(deleteResult.undoToken);
+                        }
+
+                        function restoreCardUi() {
+                            if (card.isConnected) {
+                                card.hidden = false;
+                                syncGroupVisibility(groupWrap, title, dateKey);
+                                syncEmptyState();
+                            } else {
+                                loadFiles();
+                            }
+                        }
+
+                        const schedulePromise = scheduleUndoableDelete({
                             message: '文档已删除，5s内可以撤销',
                             apply: function () {
                                 card.hidden = true;
-                            },
-                            restore: function () {
-                                card.hidden = false;
-                            },
-                            commit: function () {
-                                return apiRequest(`/api/md/${encodeURIComponent(item.filename)}`, {
+                                syncGroupVisibility(groupWrap, title, dateKey);
+                                syncEmptyState();
+                                addInflightDelete(item.filename);
+
+                                deletePromise = apiRequest(`/api/md/${encodeURIComponent(item.filename)}?undo=1`, {
                                     method: 'DELETE',
-                                    headers: authHeaders()
-                                }).then(function () {
-                                    setStatus('删除成功');
-                                    return loadFiles();
+                                    headers: authHeaders(),
+                                    keepalive: true
+                                }).then(function (res) {
+                                    removeInflightDelete(item.filename);
+                                    deleteResult = res;
+                                    if (finalized && !undoRequested) {
+                                        purgeOnce();
+                                    }
+                                    return res;
+                                }).catch(function (error) {
+                                    removeInflightDelete(item.filename);
+                                    deleteError = error;
+                                    deleting = false;
+                                    if (!undoRequested) {
+                                        schedulePromise.then(function (job) {
+                                            if (job) {
+                                                cancelPendingUndoDelete(job);
+                                            }
+                                        });
+                                        if (error && error.status === 404) {
+                                            loadFiles();
+                                        } else {
+                                            restoreCardUi();
+                                        }
+                                        setStatus(error.message || '删除失败', true);
+                                    }
+                                    return null;
                                 });
+                            },
+                            undo: async function () {
+                                undoRequested = true;
+                                if (deletePromise) {
+                                    await deletePromise;
+                                }
+                                if (deleteError || !deleteResult || !deleteResult.undoToken) {
+                                    deleting = false;
+                                    restoreCardUi();
+                                    return;
+                                }
+                                await apiRequest(`/api/md/restore/${encodeURIComponent(deleteResult.undoToken)}`, {
+                                    method: 'POST',
+                                    headers: authHeaders(),
+                                    keepalive: true
+                                });
+                                deleting = false;
+                                setStatus('已撤销删除');
+                                await loadFiles();
+                            },
+                            onUndoError: function (error) {
+                                deleting = false;
+                                setStatus(error.message || '撤销删除失败', true);
+                                loadFiles();
+                            },
+                            commit: function (context) {
+                                finalized = true;
+                                purgeOnce();
+                                if (!context || !context.unload) {
+                                    if (card.isConnected) {
+                                        card.remove();
+                                        syncGroupVisibility(groupWrap, title, dateKey);
+                                        syncEmptyState();
+                                    }
+                                    if (!context || !context.replaced) {
+                                        setStatus('删除成功');
+                                    }
+                                }
                             }
                         });
                     });

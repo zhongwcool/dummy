@@ -148,6 +148,9 @@ app.use('/.well-known/acme-challenge', express.static(
 
 // 静态文件服务
 app.use('/markdowns', (req, res, next) => {
+    if (req.path.split('/').some((seg) => seg.startsWith('.'))) {
+        return res.status(404).end();
+    }
     res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
     next();
 });
