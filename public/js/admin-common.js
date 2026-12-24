@@ -115,6 +115,7 @@ function isPasskeySupportedContext() {
 
 const UNDO_DELETE_MS = 5000;
 let pendingUndoDelete = null;
+let undoFlushingOnUnload = false;
 
 function ensureUndoToast() {
     let root = document.getElementById('adminUndoToast');
@@ -141,6 +142,11 @@ function ensureUndoToast() {
 
 function showUndoToast(text, seconds) {
     const root = ensureUndoToast();
+    const undoBtn = root.querySelector('[data-undo]');
+    if (undoBtn) {
+        undoBtn.disabled = false;
+        undoBtn.textContent = '撤销';
+    }
     document.getElementById('adminUndoMessage').textContent = text;
     document.getElementById('adminUndoCountdown').textContent = seconds + 's';
     root.hidden = false;
@@ -180,15 +186,20 @@ function bindUndoPageFlush() {
         pendingUndoDelete = null;
         clearUndoTimers(job);
         hideUndoToast();
+        undoFlushingOnUnload = true;
         try {
-            job.commit();
+            if (typeof job.commit === 'function') {
+                job.commit({unload: true, replaced: false});
+            }
         } catch (error) {
             // ignore unload errors
+        } finally {
+            undoFlushingOnUnload = false;
         }
     });
 }
 
-async function flushPendingUndoDelete() {
+async function flushPendingUndoDelete(context) {
     const job = pendingUndoDelete;
     if (!job) {
         return;
@@ -197,32 +208,78 @@ async function flushPendingUndoDelete() {
     clearUndoTimers(job);
     hideUndoToast();
     try {
-        await job.commit();
+        if (typeof job.commit === 'function') {
+            await job.commit(context || {unload: false, replaced: false});
+        }
     } catch (error) {
-        job.restore();
+        if (typeof job.restore === 'function') {
+            job.restore();
+        }
         alert(error.message || '删除失败');
     }
 }
 
-function undoPendingDelete() {
+async function undoPendingDelete() {
     const job = pendingUndoDelete;
     if (!job) {
         return;
     }
     pendingUndoDelete = null;
     clearUndoTimers(job);
+
+    if (typeof job.undo !== 'function') {
+        hideUndoToast();
+        if (typeof job.restore === 'function') {
+            job.restore();
+        }
+        return;
+    }
+
+    const root = document.getElementById('adminUndoToast');
+    const undoBtn = root && root.querySelector('[data-undo]');
+    if (undoBtn) {
+        undoBtn.disabled = true;
+        undoBtn.textContent = '撤销中...';
+    }
+    try {
+        await job.undo();
+    } catch (error) {
+        if (typeof job.onUndoError === 'function') {
+            job.onUndoError(error);
+        } else {
+            alert(error.message || '撤销失败');
+        }
+    } finally {
+        if (!pendingUndoDelete) {
+            hideUndoToast();
+            if (undoBtn) {
+                undoBtn.disabled = false;
+                undoBtn.textContent = '撤销';
+            }
+        }
+    }
+}
+
+function cancelPendingUndoDelete(targetJob) {
+    if (!targetJob || pendingUndoDelete !== targetJob) {
+        return false;
+    }
+    pendingUndoDelete = null;
+    clearUndoTimers(targetJob);
     hideUndoToast();
-    job.restore();
+    return true;
 }
 
 function scheduleUndoableDelete(options) {
     bindUndoPageFlush();
-    return flushPendingUndoDelete().then(function () {
+    return flushPendingUndoDelete({unload: false, replaced: true}).then(function () {
         try {
-            options.apply();
+            if (typeof options.apply === 'function') {
+                options.apply();
+            }
         } catch (error) {
             alert(error.message || '删除失败');
-            return;
+            return null;
         }
 
         const startedAt = Date.now();
@@ -230,6 +287,8 @@ function scheduleUndoableDelete(options) {
         const job = {
             commit: options.commit,
             restore: options.restore,
+            undo: options.undo,
+            onUndoError: options.onUndoError,
             timer: null,
             tick: null
         };
@@ -243,11 +302,12 @@ function scheduleUndoableDelete(options) {
         job.tick = setInterval(tick, 200);
         job.timer = setTimeout(function () {
             if (pendingUndoDelete === job) {
-                flushPendingUndoDelete();
+                flushPendingUndoDelete({unload: false, replaced: false});
             }
         }, UNDO_DELETE_MS);
         pendingUndoDelete = job;
         tick();
+        return job;
     });
 }
 
@@ -568,7 +628,11 @@ if (document.readyState === 'loading') {
 }
 
 async function apiRequest(url, options) {
+    const isUnloadRequest = undoFlushingOnUnload;
     const opts = Object.assign({credentials: 'same-origin'}, options || {});
+    if (isUnloadRequest && opts.keepalive === undefined) {
+        opts.keepalive = true;
+    }
     const response = await fetch(url, opts);
     let data = {};
     try {
@@ -579,12 +643,16 @@ async function apiRequest(url, options) {
 
     if (response.status === 401) {
         clearAuth();
-        location.replace('/admin');
+        if (!isUnloadRequest) {
+            location.replace('/admin');
+        }
         throw new Error(data.message || '登录已过期，请重新登录');
     }
 
     if (!response.ok) {
-        throw new Error(data.error || data.message || '请求失败');
+        const err = new Error(data.error || data.message || '请求失败');
+        err.status = response.status;
+        throw err;
     }
 
     return data;
