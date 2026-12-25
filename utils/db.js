@@ -365,6 +365,9 @@ const BUSINESS_SCHEMA_STATEMENTS = [
         ADD COLUMN IF NOT EXISTS code TEXT`,
     `ALTER TABLE courses
         ADD COLUMN IF NOT EXISTS code TEXT`,
+    `ALTER TABLE courses ADD COLUMN IF NOT EXISTS metadata JSONB NOT NULL DEFAULT '{}'`,
+    `ALTER TABLE courseware ADD COLUMN IF NOT EXISTS metadata JSONB NOT NULL DEFAULT '{}',
+         ADD COLUMN IF NOT EXISTS revision INTEGER NOT NULL DEFAULT 1`,
     `CREATE UNIQUE INDEX IF NOT EXISTS courseware_code_key ON courseware (code)`,
     `CREATE UNIQUE INDEX IF NOT EXISTS courses_code_key ON courses (code)`,
     `CREATE TABLE IF NOT EXISTS meta

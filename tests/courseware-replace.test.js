@@ -137,6 +137,29 @@ test('PUT /api/courses/courseware/:id 支持单文件原位替换且不影响已
 
     const publishedBefore = await (await fetch(`${baseUrl}/api/courses`)).json();
 
+    // TV 首选短码。写操作仍必须使用 UUID。
+    const publicUrl = `${baseUrl}/api/courses/m8p3q2rn`;
+    assert.equal((await fetch(publicUrl)).status, 200);
+    assert.match(await (await fetch(publicUrl + '/lessons/k7m2p9qx')).text(), /v1/);
+    assert.equal((await fetch(publicUrl, {method: 'DELETE'})).status, 400);
+
+    const editUrl = `${baseUrl}/api/courses/courseware/${COURSEWARE_A_ID}`;
+    const metadata = new FormData();
+    metadata.append('cover', '/images/card.webp');
+    metadata.append('hero', '/images/hero.jpg');
+    metadata.append('pageCount', '30');
+    metadata.append('subtitle', 'Picnic');
+    metadata.append('description', '认识四季');
+    assert.equal((await fetch(editUrl, {method: 'PUT', body: metadata})).status, 200);
+    assert.deepEqual(state.lastParams[4], {
+        cover: '/images/card.webp', hero: '/images/hero.jpg', pageCount: 30, subtitle: 'Picnic', description: '认识四季'
+    });
+    for (const change of [{pageCount: -1}, {pageCount: 1.5}, {cover:'//example.org/a.jpg'}, {hero:'/images/../a.png'}]) {
+        const res = await fetch(editUrl, {method: 'PUT', headers: {'Content-Type':'application/json'},
+            body: JSON.stringify(change)});
+        assert.equal(res.status, 400);
+    }
+
     // 1. 既不传 title 也不传 file -> 400
     assert.equal((await fetch(`${baseUrl}/api/courses/courseware/${COURSEWARE_A_ID}`, {
         method: 'PUT',
@@ -241,6 +264,6 @@ test('admin-courses 页面 DOM ID 与模块引用保持一致', () => {
         }
     }
     assert.match(html, /id="replaceDialog"/);
-    assert.match(html, /admin-courses\.css\?v=6/);
-    assert.match(html, /admin-courses\.js\?v=7/);
+    assert.match(html, /admin-courses\.css\?v=7/);
+    assert.match(html, /admin-courses\.js\?v=8/);
 });

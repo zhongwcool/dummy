@@ -6,7 +6,7 @@
     <title>课程与课件 · 控制台</title>
     <link href="/css/admin.css?v=account3" rel="stylesheet">
     <link href="/css/courses.css?v=8" rel="stylesheet">
-    <link href="/css/admin-courses.css?v=6" rel="stylesheet">
+    <link href="/css/admin-courses.css?v=7" rel="stylesheet">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -160,6 +160,16 @@
         </div>
         <label class="field" for="courseTitle">课程名称</label>
         <input id="courseTitle" required maxlength="120" placeholder="输入课程名称" autofocus>
+        <div class="course-pair">
+            <label class="field">学科<input id="subject" maxlength="32" placeholder="如英语、科学"></label>
+            <label class="field">适用学段<input id="stage" maxlength="48" placeholder="如幼儿园中班"></label>
+        </div>
+        <label class="field" for="courseCover">课程封面 <small>用于课程市场，留空沿用课件图 · 建议 16∶9，限 1 MB</small></label>
+        <div class="course-art">
+            <img alt="课程封面预览" hidden>
+            <input type="file" id="courseCover" accept="image/png,image/jpeg,image/webp,image/gif">
+            <button type="button" hidden>移除</button>
+        </div>
         <label class="field" for="description">课程简介 <small>选填</small></label>
         <textarea id="description" rows="4" maxlength="1000" placeholder="介绍本课程的学习内容"></textarea>
         <small id="courseHint"></small>
@@ -177,6 +187,24 @@
         </div>
         <label class="field" for="fileTitle">课件名称</label>
         <input id="fileTitle" required maxlength="120" autofocus>
+        <div class="course-pair">
+            <label class="field">副标题<input id="subtitle" maxlength="120"></label>
+            <label class="field">页数<input id="pageCount" type="number" min="1" max="9999" placeholder="可留空"></label>
+        </div>
+        <label class="field" for="fileDescription">课件简介</label>
+        <textarea id="fileDescription" rows="2" maxlength="500" placeholder="简述本节课的内容"></textarea>
+        <label class="field" for="fileCover">课件卡片图 <small>用于电视首页 · 建议 16∶9，限 1 MB</small></label>
+        <div class="course-art">
+            <img alt="课件卡片图预览" hidden>
+            <input type="file" id="fileCover" accept="image/png,image/jpeg,image/webp,image/gif">
+            <button type="button" hidden>移除</button>
+        </div>
+        <label class="field" for="fileHero">选中时的大图 <small>留空沿用卡片图 · 限 1 MB</small></label>
+        <div class="course-art">
+            <img alt="选中时的大图预览" hidden>
+            <input type="file" id="fileHero" accept="image/png,image/jpeg,image/webp,image/gif">
+            <button type="button" hidden>移除</button>
+        </div>
         <label class="field" for="replacement">替换文件 <small>选填</small></label>
         <input id="replacement" type="file" accept=".html,.htm,text/html">
         <small id="fileHint"></small>
@@ -248,6 +276,6 @@
     <iframe title="课件预览" sandbox="allow-scripts" allow="fullscreen *" referrerpolicy="no-referrer"></iframe>
 </dialog>
 <script src="/js/admin-common.js?v=undo1"></script>
-<script type="module" src="/js/admin-courses.js?v=7"></script>
+<script type="module" src="/js/admin-courses.js?v=8"></script>
 </body>
 </html>

@@ -12,7 +12,7 @@ const MAX_HTML_SIZE = 20 * 1024 * 1024;
 const upload = multer({
     storage: multer.memoryStorage(),
     // busboy 在达到限制值时就触发 limit，允许文件恰好为 20 MB。
-    limits: {fileSize: MAX_HTML_SIZE + 1, files: 1, fields: 1, fieldSize: 1024}
+    limits: {fileSize: MAX_HTML_SIZE + 1, files: 1, fields: 6, fieldSize: 4096}
 }).single('file');
 
 function fail(res, status, message) {
@@ -24,7 +24,10 @@ function handle(fn) {
 }
 
 function validateId(req, res, next, value) {
-    if (!coursesDb.isValidId(value)) return fail(res, 400, '无效的课程或课件编号');
+    const publicRead = (req.method === 'GET' || req.method === 'HEAD') && !req.path.startsWith('/courseware/');
+    if (!coursesDb.isValidId(value) && !(publicRead && coursesDb.isPublicCode(value))) {
+        return fail(res, 400, '无效的课程或课件编号');
+    }
     next();
 }
 
@@ -125,7 +128,39 @@ router.post('/courseware', receiveFile, readHtml, handle(async (req, res) => {
     res.status(201).json({success: true, courseware});
 }));
 
-router.put('/courseware/:coursewareId', receiveFile, readHtml, handle(async (req, res) => {
+// 只接受本站图床的相对路径，迁移域名后仍能使用。省略的字段保留原值。
+function readMetadata(type) {
+    const limits = type === 'course'
+        ? {subject: 32, stage: 48, cover: 255}
+        : {subtitle: 120, description: 500, cover: 255, hero: 255};
+    return (req, res, next) => {
+        const body = req.body || {};
+        const patch = {};
+        for (const [key, limit] of Object.entries(limits)) {
+            if (!Object.hasOwn(body, key)) continue;
+            const value = body[key];
+            if (typeof value !== 'string' || value.includes('\0') || value.trim().length > limit) {
+                return fail(res, 400, '课程资料格式有误或超出字数限制');
+            }
+            patch[key] = value.trim();
+            if ((key === 'cover' || key === 'hero') && patch[key] &&
+                !/^\/images\/[a-zA-Z0-9_-]+\.(?:png|jpe?g|webp|gif)$/i.test(patch[key])) {
+                return fail(res, 400, '请使用本站图床上传的图片');
+            }
+        }
+        if (type === 'lesson' && Object.hasOwn(body, 'pageCount')) {
+            const value = body.pageCount;
+            if (value === '' || value === null) patch.pageCount = null;
+            else if (['number', 'string'].includes(typeof value) && /^[1-9]\d{0,3}$/.test(String(value))) {
+                patch.pageCount = Number(value);
+            } else return fail(res, 400, '课件页数应为 1 至 9999 的整数');
+        }
+        req.courseMetadata = patch;
+        next();
+    };
+}
+
+router.put('/courseware/:coursewareId', receiveFile, readHtml, readMetadata('lesson'), handle(async (req, res) => {
     const hasTitle = Boolean(req.body && Object.hasOwn(req.body, 'title') && req.body.title !== undefined);
     let nextTitle = null;
     if (hasTitle) {
@@ -134,10 +169,10 @@ router.put('/courseware/:coursewareId', receiveFile, readHtml, handle(async (req
             return fail(res, 400, '请填写 1 至 120 字的课件名称');
         }
         nextTitle = title.trim();
-    } else if (!req.courseware) {
+    } else if (!req.courseware && !Object.keys(req.courseMetadata).length) {
         return fail(res, 400, '请填写课件名称或上传替换文件');
     }
-    const courseware = await coursesDb.updateCourseware(req.params.coursewareId, nextTitle, req.courseware);
+    const courseware = await coursesDb.updateCourseware(req.params.coursewareId, nextTitle, req.courseware, req.courseMetadata);
     if (!courseware) return fail(res, 404, '课件不存在');
     res.json({success: true, courseware});
 }));
@@ -168,14 +203,14 @@ async function saveCourse(req, res) {
     }
     const course = await coursesDb.saveCourse(req.params.id, {
         title: title.trim(), description: description.trim(), published, coursewareIds,
-        updatedAt: updatedAt ? new Date(updatedAt) : undefined
+        metadata: req.courseMetadata, updatedAt: updatedAt ? new Date(updatedAt) : undefined
     });
     if (!course) return fail(res, 404, '课程不存在');
     res.status(req.params.id ? 200 : 201).json({success: true, course});
 }
 
-router.post('/', handle(saveCourse));
-router.put('/:id', handle(saveCourse));
+router.post('/', readMetadata('course'), handle(saveCourse));
+router.put('/:id', readMetadata('course'), handle(saveCourse));
 router.delete('/:id', handle(async (req, res) => {
     if (!await coursesDb.deleteCourse(req.params.id)) return fail(res, 404, '课程不存在');
     res.json({success: true});

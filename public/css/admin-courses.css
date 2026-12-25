@@ -572,6 +572,15 @@ dialog {
     overflow-wrap: anywhere;
 }
 
+#courseDialog, #fileDialog { width: min(590px, 94vw); }
+.course-pair { display: grid; grid-template-columns: 3fr 2fr; gap: 14px; }
+.course-pair label { min-width: 0; }
+.course-pair input { display: block; margin-top: 6px; width: 100%; }
+.course-art { display: flex; align-items: center; gap: 10px; }
+.course-art input { min-width: 0; flex: 1; }
+.course-art img, .course-thumb { width: 88px; aspect-ratio: 16/9; border-radius: 8px; object-fit: cover; }
+.course-art [hidden] { display: none; }
+
 dialog::backdrop {
     background: #0d183b66;
     backdrop-filter: blur(3px);

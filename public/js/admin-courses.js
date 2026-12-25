@@ -31,10 +31,61 @@ function replaceCourse(updated) {
     else renderFiles();
 }
 
+// 只在保存时上传。取消编辑时释放本地预览，保留原文件。
+function editArt(id, path) {
+    const input = $(id);
+    const image = input.parentElement.querySelector('img');
+    const clear = input.parentElement.querySelector('button');
+    let preview;
+    function show(src) {
+        if (preview) URL.revokeObjectURL(preview);
+        preview = null;
+        image.hidden = clear.hidden = !src;
+        if (src) image.src = src;
+        else image.removeAttribute('src');
+    }
+    input.value = '';
+    show(path);
+    input.closest('dialog').addEventListener('close', () => show(''), {once: true});
+    clear.onclick = () => {
+        input.value = '';
+        path = '';
+        show('');
+    };
+    input.onchange = () => {
+        const file = input.files[0];
+        if (!file) return show(path);
+        if (file.size > 1024 * 1024) {
+            input.value = '';
+            show(path);
+            notify('图片不能超过 1 MB', true, input.form.querySelector('[role=alert]'));
+            return;
+        }
+        const url = URL.createObjectURL(file);
+        show(url);
+        preview = url;
+    };
+    return async () => {
+        const file = input.files[0];
+        if (file) {
+            const body = new FormData();
+            body.append('image', file);
+            const result = await apiRequest('/api/image/upload', {method: 'POST', body});
+            path = '/images/' + result.filename;
+            input.value = '';
+            show(path);
+        }
+        return path || '';
+    };
+}
+
 function courseDialog(course, initialIds = []) {
     $('courseDialogTitle').textContent = course ? '编辑课程' : '新建课程';
     $('courseTitle').value = course?.title || '';
     $('description').value = course?.description || '';
+    $('subject').value = course?.subject || '';
+    $('stage').value = course?.stage || '';
+    const cover = editArt('courseCover', course?.cover);
     $('courseHint').textContent = course
         ? (course.published ? '修改会同步到已发布的课程。' : '')
         : (initialIds.length ? `将加入已选的 ${initialIds.length} 份课件。` : '') + '课程会先保存为草稿。';
@@ -44,6 +95,9 @@ function courseDialog(course, initialIds = []) {
         run(async () => {
             const fields = {title: $('courseTitle').value.trim(), description: $('description').value.trim()};
             if (!fields.title) throw new Error('请填写课程名称');
+            fields.subject = $('subject').value.trim();
+            fields.stage = $('stage').value.trim();
+            fields.cover = await cover();
             if (!course) fields.coursewareIds = initialIds;
             const saved = await saveCourse(course, fields);
             $('courseDialog').close();
@@ -61,15 +115,16 @@ function courseDialog(course, initialIds = []) {
 function renderCourses() {
     const query = $('courseSearch').value.trim().toLowerCase();
     const items = courses.filter(c => (filter === 'all' || c.published === (filter === 'published')) &&
-        (c.title + ' ' + c.description).toLowerCase().includes(query));
+        [c.title, c.description, c.subject, c.stage].join(' ').toLowerCase().includes(query));
     $('courseCount').textContent = courses.length + ' 门';
     $('courseList').innerHTML = items.map(c => `
         <li class="record" data-id="${c.id}">
-            ${icon('book')}
+            ${c.cover ? `<img class="course-thumb" alt="" src="${escapeHtml(c.cover)}">` : icon('book')}
             <div class="grow">
                 <div class="row-line">
                     <a class="item-title" href="${outlineUrl(c.id)}">${escapeHtml(c.title)}</a>
                     ${stateLabel(c)}
+                    <small>${escapeHtml([c.subject, c.stage].filter(Boolean).join(' · '))}</small>
                 </div>
                 ${c.description ? `<p class="summary">${escapeHtml(c.description)}</p>` : ''}
                 <small class="row-line wrap">${c.lessons.length} 个课件 · 更新于 ${date(c.updatedAt)}${publicLinks(c)}</small>
@@ -148,7 +203,7 @@ function renderFiles() {
         const name = escapeHtml(f.originalName);
         return `<li class="record" data-id="${f.id}">
             <input type="checkbox" aria-label="选择 ${title}" ${selected.has(f.id) ? 'checked' : ''}>
-            ${icon('file')}
+            ${f.cover ? `<img class="course-thumb" alt="" src="${escapeHtml(f.cover)}">` : icon('file')}
             <div class="grow">
                 <strong class="item-title" title="${title}">${title}</strong>
                 <small class="file-meta">
@@ -219,7 +274,7 @@ function applyUpdatedFile(updated) {
         .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
     for (const course of courses) {
         for (const lesson of course.lessons) {
-            if (lesson.id === updated.id) lesson.title = updated.title;
+            if (lesson.id === updated.id) Object.assign(lesson, updated);
         }
     }
     renderFiles();
@@ -228,6 +283,11 @@ function applyUpdatedFile(updated) {
 function editFile(file, used) {
     $('fileForm').reset();
     $('fileTitle').value = file.title;
+    $('subtitle').value = file.subtitle || '';
+    $('pageCount').value = file.pageCount || '';
+    $('fileDescription').value = file.description || '';
+    const cover = editArt('fileCover', file.cover);
+    const hero = editArt('fileHero', file.hero);
     $('fileHint').textContent = `当前文件为 ${file.originalName}。` +
         (used.length ? `修改会同步到关联的 ${used.length} 门课程，目录顺序不变。` : '');
     $('fileForm').onsubmit = event => {
@@ -242,6 +302,11 @@ function editFile(file, used) {
                 validateCoursewareFile(replacement);
                 body.append('file', replacement);
             }
+            body.append('subtitle', $('subtitle').value.trim());
+            body.append('pageCount', $('pageCount').value);
+            body.append('description', $('fileDescription').value.trim());
+            body.append('cover', await cover());
+            body.append('hero', await hero());
             const data = await apiRequest(api + '/courseware/' + file.id, {method: 'PUT', body});
             $('fileDialog').close();
             applyUpdatedFile(data.courseware);

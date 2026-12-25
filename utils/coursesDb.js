@@ -42,7 +42,10 @@ async function assignCodes(table) {
     }
 }
 
-const coursewareFields = `id, code, title, original_name AS "originalName",
+const coursewareFields = `id, code, title, original_name AS "originalName", revision,
+                          metadata->>'cover' AS cover, metadata->>'hero' AS hero,
+                          metadata->>'subtitle' AS subtitle, metadata->>'description' AS description,
+                          metadata->'pageCount' AS "pageCount",
                           octet_length(html) AS size, uploaded_at AS "uploadedAt"`;
 
 async function listCourseware() {
@@ -67,15 +70,17 @@ async function addCourseware({title, originalName, html}) {
 }
 
 // 原位更新，课程引用、排序及已发布课程列表保持不变。只改标题时无需读写 HTML，只替换文件时保留原名称。
-async function updateCourseware(id, title, file) {
+async function updateCourseware(id, title, file, metadata = {}) {
     const result = await db.query(`
         UPDATE courseware
         SET title = COALESCE($2, title),
             original_name = COALESCE($3, original_name),
             html = COALESCE($4, html),
+            metadata = metadata || $5::jsonb,
+            revision = revision + CASE WHEN $4 IS NULL THEN 0 ELSE 1 END,
             uploaded_at = CASE WHEN $3 IS NULL THEN uploaded_at ELSE NOW() END
         WHERE id = $1 RETURNING ${coursewareFields}
-    `, [id, title ?? null, file?.originalName ?? null, file?.html ?? null]);
+    `, [id, title ?? null, file?.originalName ?? null, file?.html ?? null, metadata]);
     return result.rows[0];
 }
 
@@ -106,7 +111,15 @@ async function listCourses({includeDrafts = false, id = null} = {}, client = db)
     const key = id == null ? null : String(id).toLowerCase();
     const result = await client.query(`
         SELECT c.id, c.code, c.title, c.description, c.published, c.updated_at AS "updatedAt",
-               COALESCE(json_agg(json_build_object('id', w.id, 'code', w.code, 'title', w.title) ORDER BY l.position)
+               c.metadata->>'subject' AS subject, c.metadata->>'stage' AS stage,
+               c.metadata->>'cover' AS cover, count(w.id)::int AS "lessonCount",
+               COALESCE(json_agg(json_build_object(
+                   'id', w.id, 'code', w.code, 'title', w.title, 'revision', w.revision,
+                   'sizeBytes', octet_length(w.html), 'format', 'interactive-html',
+                   'subtitle', w.metadata->>'subtitle', 'description', w.metadata->>'description',
+                   'cover', w.metadata->>'cover', 'hero', w.metadata->>'hero',
+                   'pageCount', w.metadata->'pageCount'
+               ) ORDER BY l.position)
                         FILTER (WHERE w.id IS NOT NULL), '[]') AS lessons
         FROM courses c
         LEFT JOIN course_lessons l ON l.course_id = c.id
@@ -117,15 +130,16 @@ async function listCourses({includeDrafts = false, id = null} = {}, client = db)
     return result.rows;
 }
 
-async function saveCourse(id, {title, description, published, coursewareIds, updatedAt}) {
+async function saveCourse(id, {title, description, published, coursewareIds, updatedAt, metadata = {}}) {
     await ensurePublicCodes();
     return db.withTransaction(async (client) => {
         const fields = [title, description, published];
         if (id) {
             const result = await client.query(`
-                UPDATE courses SET title = $1, description = $2, published = $3, updated_at = NOW()
+                UPDATE courses SET title = $1, description = $2, published = $3, updated_at = NOW(),
+                    metadata = metadata || $6::jsonb
                 WHERE id = $4 AND ($5::timestamptz IS NULL OR date_trunc('milliseconds', updated_at) = $5)
-            `, [...fields, id, updatedAt]);
+            `, [...fields, id, updatedAt, metadata]);
             if (!result.rowCount) {
                 if (updatedAt && (await client.query('SELECT 1 FROM courses WHERE id = $1', [id])).rowCount) {
                     throw Object.assign(new Error('课程已在其他页面修改，请刷新后重试'), {code: 'COURSE_CHANGED'});
@@ -139,8 +153,9 @@ async function saveCourse(id, {title, description, published, coursewareIds, upd
                 try {
                     await client.query('SAVEPOINT course_code');
                     const result = await client.query(`
-                        INSERT INTO courses (title, description, published, code) VALUES ($1, $2, $3, $4) RETURNING id
-                    `, [...fields, randomCode()]);
+                        INSERT INTO courses (title, description, published, code, metadata)
+                        VALUES ($1, $2, $3, $4, $5::jsonb) RETURNING id
+                    `, [...fields, randomCode(), metadata]);
                     await client.query('RELEASE SAVEPOINT course_code');
                     id = result.rows[0].id;
                     created = true;
